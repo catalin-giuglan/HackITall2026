@@ -1,0 +1,6 @@
+{
+  "descriere": "Ignoră prima parte a licitației, apoi cumpără ieftin ce rămâne.",
+  "licitatie": { "fractiune": 0.10, "maxAvanposturi": 2, "secundeInainte": 1.0, "totDintrOData": false, "rundeDeAsteptat": 12 },
+  "pret": { "adaos": 1.7, "adaptiv": false },
+  "marfa": { "unitatiPeTick": 60, "durata": 20, "adaptiv": true }
+}

@@ -26,8 +26,7 @@ type State struct {
 	ActiveAuctions map[int64]*client.AuctionEvent // keyed by roundId; nil entry = round closed
 	Suppliers      []client.Supplier              // set once at startup, never changes
 	TeamName       string                         // set once at startup from the api key lookup
-	WonStores      int                            // auction rounds that closed with us as the high bidder
-	wonRounds      map[int64]bool                 // round IDs already counted in WonStores
+	WonStores      int                            // rounds where we are/were the leader (auction wins)
 }
 
 // New creates a State pre-populated with the static supplier list and team name.
@@ -37,7 +36,6 @@ func New(teamName string, balance int64, suppliers []client.Supplier) *State {
 		Balance:        balance,
 		Suppliers:      suppliers,
 		ActiveAuctions: make(map[int64]*client.AuctionEvent),
-		wonRounds:      make(map[int64]bool),
 	}
 }
 
@@ -68,14 +66,16 @@ func (s *State) Apply(ev client.Event) {
 	case ev.Auction != nil:
 		a := ev.Auction
 		if a.Status == "CLOSED" {
-			// Leading a round is not winning it: count only once the round closes.
-			// (The server still enforces its own store cap.)
-			if a.CurrentLeader == s.TeamName && !s.wonRounds[a.RoundId] {
-				s.wonRounds[a.RoundId] = true
-				s.WonStores++
-			}
 			delete(s.ActiveAuctions, a.RoundId)
 		} else {
+			// Track stores we've won: if we become leader on a new round, increment.
+			if a.CurrentLeader == s.TeamName {
+				if _, alreadySeen := s.ActiveAuctions[a.RoundId]; !alreadySeen {
+					s.WonStores++
+				} else if s.ActiveAuctions[a.RoundId].CurrentLeader != s.TeamName {
+					s.WonStores++
+				}
+			}
 			s.ActiveAuctions[a.RoundId] = a
 		}
 		s.Phase = "AUCTION"

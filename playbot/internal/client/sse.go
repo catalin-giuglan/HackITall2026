@@ -45,13 +45,13 @@ func (c *Client) StreamEvents(ctx context.Context) <-chan Event {
 				if ctx.Err() != nil {
 					return // context cancelled, stop cleanly
 				}
-				slog.Warn("SSE stream error, reconnecting in 5s", "err", err)
+				slog.Warn("SSE stream error, reconnecting in 2s", "err", err)
 			}
-			// Also pause after a clean close: reconnects are limited to 12 a minute.
+			// Also pause after a clean close: reconnects are rate limited.
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(5 * time.Second):
+			case <-time.After(2 * time.Second):
 			}
 		}
 	}()

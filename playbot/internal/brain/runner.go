@@ -362,7 +362,9 @@ func (r *Runner) contracts() []client.ContractState {
 // onPlayingTick rulează o dată pe tick în PLAYING.
 func (r *Runner) onPlayingTick(ctx context.Context) {
 	w := &r.World
-	if len(w.Stores) == 0 {
+	// După o (re)conectare, zonele vin abia la tick-ul următor; fără ele cererea
+	// ar ieși zero și am pune un preț la care nu cumpără nimeni.
+	if len(w.Stores) == 0 || len(w.Zones) == 0 {
 		return
 	}
 	c, cancel := context.WithTimeout(ctx, requestTimeout)

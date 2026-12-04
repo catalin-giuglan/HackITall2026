@@ -1,0 +1,6 @@
+{
+  "descriere": "Război de preț: adaos mic și multă marfă.",
+  "licitatie": { "fractiune": 0.25, "maxAvanposturi": 2, "secundeInainte": 1.5, "totDintrOData": false, "rundeDeAsteptat": 0 },
+  "pret": { "adaos": 1.2, "adaptiv": false },
+  "marfa": { "unitatiPeTick": 110, "durata": 20, "adaptiv": true }
+}

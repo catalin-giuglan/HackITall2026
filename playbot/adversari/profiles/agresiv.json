@@ -1,0 +1,6 @@
+{
+  "descriere": "Dă peste jumătate din cash ca să prindă primele avanposturi.",
+  "licitatie": { "fractiune": 0.55, "maxAvanposturi": 2, "secundeInainte": 0, "totDintrOData": true, "rundeDeAsteptat": 0 },
+  "pret": { "adaos": 1.8, "adaptiv": false },
+  "marfa": { "unitatiPeTick": 60, "durata": 10, "adaptiv": true }
+}

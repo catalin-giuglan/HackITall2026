@@ -13,7 +13,7 @@ Funcțiile **doar calculează**: nu fac cereri, nu citesc ceasul, nu țin stare 
 
 ### Unde punem codul
 
-Botul de referință a fost deja modificat de noi (commit `947997e`): licitează o fracțiune din sold, ia până la 2 avanposturi și cumpără de la toți furnizorii. Îl păstrăm în această formă ca adversar de test și nu mai schimbăm strategia în el, ca rezultatele să fie comparabile. Versiunea originală rămâne în istoricul git (commit `9037f5a`). Al nostru stă separat:
+Botul de referință (`cmd/bot`) e din nou cel original din schelet. Varianta modificată de noi, utilă ca adversar de test, rămâne în istoric (commit `947997e`; vezi `PLAN_FINETUNE.md`). Al nostru stă separat:
 
 ```
 playbot/

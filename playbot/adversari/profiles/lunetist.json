@@ -1,0 +1,6 @@
+{
+  "descriere": "Așteaptă ultima jumătate de secundă și supralicitează în pași.",
+  "licitatie": { "fractiune": 0.40, "maxAvanposturi": 2, "secundeInainte": 0.5, "totDintrOData": false, "rundeDeAsteptat": 0 },
+  "pret": { "adaos": 1.7, "adaptiv": false },
+  "marfa": { "unitatiPeTick": 70, "durata": 20, "adaptiv": true }
+}
