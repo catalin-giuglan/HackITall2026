@@ -37,6 +37,15 @@ Noul reper local este `rezultate-locale/referinta-proprietari-20261204-171725.js
 - Reperul istoric este rezultate-locale/vineri-referinta-20261204-115243.json. Pe Default, doi boți de referință, 50 ticks la 2 secunde, contracte de 5 ticks, fiecare a obținut 98.749, cu un avanpost. Acest rezultat precedă versiunea curentă și trebuie remăsurat înaintea unei comparații cu ea.
 - Mediul local verificat anterior folosește JDK 25, Maven 3.9.11 și Go 1.27.4. Serverul local permite meciuri de integrare. La configurare nu am identificat teste sau benchmarkuri urmărite în Git după numele fișierelor.
 
+## Faza 0 — Integrare SAP și reper de compilare
+
+- Faza 0 a pornit de la `6ab5a20`. După integrarea ramurii `main` a echipei la `07e2a53`, modelul hărții păstrează și faza jocului citită de la server, folosită de runner la pornirea în timpul licitației. Tipurile REST au fost verificate conform controllerelor și DTO-urilor Java.
+- `GET /game/state` furnizează `zones[].storeIds`, care se corelează cu `stores[].id` înaintea licitației. O listă goală confirmă lipsa avanposturilor în zonă. Câmpul absent lasă apartenența necunoscută pentru acea zonă. `GET /game/map` și evenimentele pot completa relațiile lipsă, iar `GET /stores/{id}` și evenimentele furnizează capacitățile rafturilor.
+- Botul de referință confirmă proprietarii prin REST. Păstrează plafonul de ofertare raportat la sold, limita implicită de 2 avanposturi și maximum 7 furnizori per avanpost din `main`.
+- Pe Go 1.27.4, `go test ./...`, `go vet ./...` și compilarea pentru `cmd/mybot`, `cmd/bot` și `adversari` au trecut. Detectorul de curse a fost încercat și cu cgo activ, dar mediul Windows nu are compilatorul GCC necesar.
+- Înainte de integrarea lui `07e2a53`, testul local a ajuns la `FINISHED` la tick-ul 16 pe Default, fără geometrie REST. `mybot --inspect` a identificat toate cele 24 de avanposturi din 8 zone, dintre care 5 deservesc mai multe zone. Cu licitații secvențiale de 2 secunde, tick-uri de 800 ms și buget de 100.000, scorurile au fost 135.538 pentru `mybot` (2 avanposturi), 84.100 pentru adversarul `constant` (2) și 69.450 pentru botul de referință (1). Toate procesele au ieșit cu codul 0.
+- Reperul local pentru comparații ulterioare este `rezultate-locale/phase0-smoke-20261204.json`, cu setările efective, rezultatele și hashurile executabilelor păstrate în `rezultate-locale/.phase0-work/`. Aceasta este o singură rulare de integrare.
+
 ## Ipoteze de testat
 
 Euristicile și direcția Python/simulator/RL din docs/PLAN_BOT.md și docs/RESEARCH_BOT.md sunt propuneri. Validează beneficiul și costul cu măsurători înainte de schimbarea arhitecturii. Nu presupune că harta Default, bugetul sau durata locală sunt garantate la finală.

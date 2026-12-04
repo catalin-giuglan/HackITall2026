@@ -138,7 +138,7 @@ type AuctionSettings struct {
 	MaxBid               int64 `json:"maxBid"`
 }
 
-// PublicStore is one store as listed by GET /game/state.
+// PublicStore is a store in GET /game/state. Owner is the stable team name.
 type PublicStore struct {
 	Id     int64   `json:"id"`
 	Name   string  `json:"name"`
@@ -146,31 +146,29 @@ type PublicStore struct {
 	Owner  string  `json:"owner"` // empty if unowned
 }
 
-// ZoneInfo is one zone as listed by GET /game/state.
+// ZoneInfo is a zone in GET /game/state.
 type ZoneInfo struct {
-	Id         int64  `json:"id"`
-	Name       string `json:"name"`
-	Population int    `json:"population"`
-	// StoreIds are the stores serving this zone; they match stores[].id.
-	// Empty on servers that do not send the field.
-	StoreIds []int64 `json:"storeIds"`
+	Id         int64   `json:"id"`
+	Name       string  `json:"name"`
+	Population int     `json:"population"`
+	StoreIds   []int64 `json:"storeIds"` // nil on older servers; [] means no stores
 }
 
-// StoreDetail is the public part of GET /stores/{id}.
+// StoreDetail is the subset of GET /stores/{id} used to load a map.
 type StoreDetail struct {
-	Id            int64  `json:"id"`
-	Name          string `json:"name"`
-	ShelfCapacity int    `json:"shelfCapacity"`
+	PublicStore
+	ShelfCapacity int `json:"shelfCapacity"`
 }
 
-// MapInfo is returned by GET /game/map. Data is null for maps without geometry.
+// MapInfo is returned by GET /game/map. Data can be null.
 type MapInfo struct {
-	Data *struct {
+	MapId *int64 `json:"mapId"`
+	Data  *struct {
 		Stores []GeoStore `json:"stores"`
 	} `json:"data"`
 }
 
-// GeoStore is one store of the map geometry, including the zones it serves.
+// GeoStore is a store from the optional renderer geometry.
 type GeoStore struct {
 	Name          string   `json:"name"`
 	ShelfCapacity int      `json:"shelfCapacity"`

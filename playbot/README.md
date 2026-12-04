@@ -18,7 +18,7 @@ The bot exits when the game finishes. Press **Ctrl+C** to stop it early. To run 
 
 The bot requests contracts of 20 ticks by default. For the local practice preset of 50 ticks, pass `--contract-dur 5` to match the server limit.
 
-Add `--log-level debug` for detailed logs. Adjust bidding with `--bid-multiplier` (default `0.3`, the most the bot offers as a fraction of its balance) and `--max-stores` (default `2`), pricing with `--price-margin` (default `1.2`, applied to the most expensive supplier of the product), and supply with `--max-contracts` (default `7`, the number of different suppliers per store) and `--contract-qty` (units per tick from each supplier). Show all options with:
+Add `--log-level debug` for detailed logs. The reference bot bids up to `--bid-multiplier` times its live balance (default `0.3`) and stops bidding at `--max-stores` confirmed stores (default `2`). Pricing uses `--price-margin` (default `1.2`) times the highest supplier list price for the product. Supply uses `--max-contracts` (up to `7` distinct suppliers per store by default) and `--contract-qty` (units per tick per contract). Show all options with:
 
 ```sh
 go run ./cmd/bot --help

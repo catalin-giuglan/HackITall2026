@@ -63,6 +63,7 @@ func noGeometry(t *testing.T, teams int) *MapModel {
 	m := localMap(t, teams)
 	for _, o := range m.Outposts {
 		o.Zones = nil
+		o.membershipKnown = false
 	}
 	return m
 }

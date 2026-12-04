@@ -88,9 +88,17 @@ func (n *NaiveStrategy) OnTick(ctx context.Context) {
 
 // handleAuction decides whether to bid and how much, iterating all open rounds.
 func (n *NaiveStrategy) handleAuction(ctx context.Context, snap game.Snapshot) {
+	var latestDeadline int64
+	for _, auction := range snap.ActiveAuctions {
+		latestDeadline = max(latestDeadline, auction.EndsAtEpochMs)
+	}
 	var candidates []*client.AuctionEvent
 	for _, auction := range snap.ActiveAuctions {
-		// Skip rounds where we have already bid, including our leading bids.
+		// All rounds in a parallel batch share a deadline. An older batch
+		// can still be in the snapshot if its CLOSED events were missed.
+		if auction.EndsAtEpochMs > 0 && auction.EndsAtEpochMs < latestDeadline {
+			continue
+		}
 		if auction.CurrentLeader != snap.TeamName && !n.lastBidRounds[auction.RoundId] {
 			candidates = append(candidates, auction)
 		}
@@ -129,7 +137,6 @@ func (n *NaiveStrategy) handleAuction(ctx context.Context, snap game.Snapshot) {
 		slog.Debug("auction: sitting out, enough stores", "wonStores", owned)
 		return
 	}
-
 	for _, auction := range candidates {
 		n.handleSingleAuction(ctx, auction)
 	}
@@ -145,8 +152,7 @@ func (n *NaiveStrategy) handleSingleAuction(ctx context.Context, auction *client
 		return
 	}
 
-	// Bid a fixed fraction of the balance. That is also our limit: if someone
-	// already offers as much or more, let them have the store.
+	// If another team reaches our budget limit, leave the store to them.
 	amount := min(int64(float64(me.Balance)*n.cfg.BidMultiplier), me.Balance)
 	if amount < 1 || amount <= auction.CurrentHighBid {
 		slog.Debug("auction: passing", "store", auction.StoreName, "limit", amount, "currentHigh", auction.CurrentHighBid)
