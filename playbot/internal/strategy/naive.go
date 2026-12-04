@@ -7,6 +7,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
+	"time"
 
 	"github.com/hackathon/playbot/internal/client"
 	"github.com/hackathon/playbot/internal/game"
@@ -55,6 +57,7 @@ func New(cfg Config, c *client.Client, s *game.State) *NaiveStrategy {
 		pricedSlots:   make(map[string]bool),
 	}
 }
+
 // OnTick is called once per game tick. It reads the current game state,
 // decides what to do, and fires the appropriate REST calls.
 func (n *NaiveStrategy) OnTick(ctx context.Context) {
@@ -63,7 +66,7 @@ func (n *NaiveStrategy) OnTick(ctx context.Context) {
 	snap := n.state.Snapshot()
 
 	slog.Debug("tick", "tick", snap.Tick, "phase", snap.Phase, "balance", snap.Balance,
-		"stores", len(snap.MyStores), "wonStores", snap.WonStores, "contracts", len(snap.Contracts))
+		"stores", len(snap.MyStores), "contracts", len(snap.Contracts))
 
 	switch snap.Phase {
 	case "AUCTION":
@@ -78,42 +81,61 @@ func (n *NaiveStrategy) OnTick(ctx context.Context) {
 
 // handleAuction decides whether to bid and how much, iterating all open rounds.
 func (n *NaiveStrategy) handleAuction(ctx context.Context, snap game.Snapshot) {
-	if len(snap.ActiveAuctions) == 0 {
-		return // no auction rounds open right now
+	var candidates []*client.AuctionEvent
+	for _, auction := range snap.ActiveAuctions {
+		// Skip rounds where we have already bid, including our leading bids.
+		if auction.CurrentLeader != snap.TeamName && !n.lastBidRounds[auction.RoundId] {
+			candidates = append(candidates, auction)
+		}
+	}
+	if len(candidates) == 0 {
+		return
 	}
 
-	for _, auction := range snap.ActiveAuctions {
-		n.handleSingleAuction(ctx, snap, auction)
+	// CLOSED reports the highest bidder, even when the server awarded the
+	// store to someone else. Read actual owners before applying our store cap.
+	readCtx, cancel := context.WithTimeout(ctx, time.Second)
+	world, err := n.client.GetGameState(readCtx)
+	if err != nil && readCtx.Err() == nil {
+		// An unchanged OPEN round may not emit another event to trigger a retry.
+		world, err = n.client.GetGameState(readCtx)
+	}
+	cancel()
+	if err != nil {
+		slog.Warn("auction: could not read store owners", "err", err)
+		return
+	}
+	if world.Phase != "AUCTION" {
+		return
+	}
+	if world.Stores == nil {
+		slog.Warn("auction: game state did not include store owners")
+		return
+	}
+	owned := 0
+	for _, store := range world.Stores {
+		if store.Owner == snap.TeamName {
+			owned++
+		}
+	}
+	if owned >= n.cfg.MaxStores {
+		slog.Debug("auction: sitting out, enough stores", "wonStores", owned)
+		return
+	}
+
+	for _, auction := range candidates {
+		n.handleSingleAuction(ctx, auction)
 	}
 }
 
 // handleSingleAuction runs the bid logic for one open auction round.
-func (n *NaiveStrategy) handleSingleAuction(ctx context.Context, snap game.Snapshot, auction *client.AuctionEvent) {
-	// Sit out if we're already leading this round — no point outbidding ourselves.
-	if auction.CurrentLeader == snap.TeamName {
-		slog.Debug("auction: sitting out, already leading", "store", auction.StoreName)
+func (n *NaiveStrategy) handleSingleAuction(ctx context.Context, auction *client.AuctionEvent) {
+	// Ask the server for the live balance: no tick events arrive during the
+	// auction, so the value in the snapshot is still the one from the lobby (0).
+	me, err := n.client.GetMe(ctx)
+	if err != nil {
+		slog.Warn("auction: could not read balance", "err", err)
 		return
-	}
-
-	// Sit out on unrestricted rounds once we have (or expect to have) a store.
-	// pendingBids covers the window between a successful PlaceBid call and the SSE
-	// confirmation that increments WonStores — prevents winning multiple stores in
-	// fast successive rounds before SSE catches up.
-	if snap.WonStores+n.pendingBids > 0 && !auction.Restricted {
-		slog.Debug("auction: sitting out, already own a store", "wonStores", snap.WonStores, "pendingBids", n.pendingBids)
-		return
-	}
-
-	// Don't bid again on a round we already bid on (but lost the lead on).
-	if n.lastBidRounds[auction.RoundId] {
-		slog.Debug("auction: already bid this round", "roundId", auction.RoundId)
-		return
-	}
-
-	// Bid a fixed fraction of our balance, but always above the current high bid.
-	amount := int64(float64(snap.Balance) * n.cfg.BidMultiplier)
-	if amount <= auction.CurrentHighBid {
-		amount = auction.CurrentHighBid + 1
 	}
 	if amount < 1 {
 		amount = 1

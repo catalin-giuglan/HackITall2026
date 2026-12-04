@@ -14,4 +14,12 @@ target/
 /playbot/bot.exe
 
 # Local agent state
-.codex/
+/.codex/*
+!/.codex/config.toml
+!/.codex/agents/
+/.codex/agents/*
+!/.codex/agents/strategy.toml
+!/.codex/agents/implementation.toml
+!/.codex/agents/optimization.toml
+!/.codex/agents/testing.toml
+!/.codex/agents/reviewer.toml
