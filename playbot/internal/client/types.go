@@ -31,6 +31,9 @@ type AuctionEvent struct {
 	EndsAtEpochMs  int64  `json:"endsAtEpochMs"`
 	Restricted     bool   `json:"restricted"`
 	Status         string `json:"status"` // "OPEN" or "CLOSED"
+	// ZoneNames are the zones the auctioned store serves.
+	ZoneNames  []string `json:"zoneNames"`
+	WinOutcome string   `json:"winOutcome"` // only when CLOSED
 }
 
 // MarketEvent carries inventory/rating info for the calling team's stores.

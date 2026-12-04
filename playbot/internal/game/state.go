@@ -67,6 +67,14 @@ func (s *State) Apply(ev client.Event) {
 		if a.Status == "CLOSED" {
 			delete(s.ActiveAuctions, a.RoundId)
 		} else {
+			// Track stores we've won: if we become leader on a new round, increment.
+			if a.CurrentLeader == s.TeamName {
+				if _, alreadySeen := s.ActiveAuctions[a.RoundId]; !alreadySeen {
+					s.WonStores++
+				} else if s.ActiveAuctions[a.RoundId].CurrentLeader != s.TeamName {
+					s.WonStores++
+				}
+			}
 			s.ActiveAuctions[a.RoundId] = a
 		}
 		s.Phase = "AUCTION"

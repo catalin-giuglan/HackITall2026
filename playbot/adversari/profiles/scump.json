@@ -1,0 +1,6 @@
+{
+  "descriere": "Preț mare, marfă puțină, un singur avanpost.",
+  "licitatie": { "fractiune": 0.35, "maxAvanposturi": 1, "secundeInainte": 1.0, "totDintrOData": false, "rundeDeAsteptat": 0 },
+  "pret": { "adaos": 2.3, "adaptiv": false },
+  "marfa": { "unitatiPeTick": 25, "durata": 20, "adaptiv": false }
+}

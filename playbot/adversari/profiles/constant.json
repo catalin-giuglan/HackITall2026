@@ -1,0 +1,6 @@
+{
+  "descriere": "Oferă imediat 30% din cash, preț fix, cantitate fixă.",
+  "licitatie": { "fractiune": 0.30, "maxAvanposturi": 2, "secundeInainte": 0, "totDintrOData": true, "rundeDeAsteptat": 0 },
+  "pret": { "adaos": 1.8, "adaptiv": false },
+  "marfa": { "unitatiPeTick": 60, "durata": 20, "adaptiv": false }
+}
