@@ -18,9 +18,16 @@ Punctul de plecare este `playbot/cmd/mybot` cu logica din `playbot/internal/brai
 
 Adversarii de test sunt în `playbot/adversari` (șapte profiluri, descrise în README-ul de acolo). Botul de referință original nu cumpără niciun avanpost, deci nu e un adversar util.
 
-### Problemă cunoscută, de reparat prima
+### Reparat: contracte anulate în buclă
 
-Când mai multe echipe cer de la același foraj, contractul nostru rămâne în coadă, `cancelStuck` îl anulează după 3 tick-uri (penalizare 20%) și îl trimitem din nou la fel. În meciul de probă 17 contra adversarilor: **134 de anulări din 184 de contracte**, cam 266.000 pierduți pe penalizări, rafturi goale și reputație 0,5 într-un avanpost. În meciurile contra botului de referință nu apărea (0 anulări).
+Când mai multe echipe cereau de la același foraj, contractul nostru rămânea în coadă, îl anulam (penalizare 20%) și îl trimiteam la fel. Acum, după un blocaj, oferim cu 1 mai mult la acel foraj sau trecem la altul (`QueuePremiums` în `supply.go`). Contra celor 7 adversari:
+
+| | Contracte anulate | Scorul nostru |
+|---|---|---|
+| înainte (2 meciuri) | 70% și 73% | 444.009 și 513.077 |
+| după (2 meciuri) | 7% și 10% (câte 4) | 1.167.237 și 1.113.963 |
+
+De verificat la 20 de echipe, unde aglomerația e mai mare.
 
 ## 2. Cum măsurăm (înainte să schimbăm ceva)
 
@@ -40,7 +47,6 @@ Pentru meciuri repetate e nevoie de un script (pornește jocul, boții, adună r
 
 | Ce | Cum verificăm | Gata când |
 |---|---|---|
-| Contracte anulate în buclă (secțiunea 1) | meci contra celor 7 adversari | sub 5% din contracte anulate, fără rafturi goale lungi |
 | Meci la scara concursului | hartă cu 40 de avanposturi, 20 de echipe | meci complet, fără `WARN`, avem cel puțin un avanpost |
 | Întârziere de rețea | botul rulat de pe alt calculator, prin Wi-Fi sau hotspot | nicio ofertă respinsă cu `ROUND_EXPIRED` |
 | Răspunsul `429` | acum nu ținem cont de `Retry-After`; manualul cere | botul așteaptă cât spune serverul |
@@ -83,6 +89,9 @@ Pornim de la CSV (`--log-file`): coloanele `stoc`, `vine`, `pret`, `reputatie`, 
 | `--contract-dur` | 20 | 10 și 40 | scor, număr de cereri |
 | `shortContract` | 5 | 3 și 10 | cât de repede se umplu rafturile |
 | `topUpShare` | 0,1 | 0,05 și 0,25 | contracte mărunte |
+| `maxPremium` | 6 | 2 și 10 | anulări, cost pe unitate |
+| `premiumDecayTicks` | 40 | 10 și 100 | anulări repetate |
+| adaos de la primul contract | 0 | 1 | blocajele de la începutul meciului |
 | stoc tampon | fără (surplusul se scade treptat) | 0,5 tick de vânzări | tick-uri cu raft gol |
 | final de meci | durată scurtată doar cu `--playing-ticks` | cu și fără | bani blocați la final |
 

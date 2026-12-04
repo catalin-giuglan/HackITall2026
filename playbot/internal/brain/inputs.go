@@ -49,6 +49,7 @@ type SupplyInput struct {
 	Cash        int64
 	Stores      []StoreSupply
 	Suppliers   []client.Supplier
+	Premiums    map[int64]int64 // foraj -> cât oferim peste prețul de listă
 }
 
 // StoreSupply este un avanpost de aprovizionat.

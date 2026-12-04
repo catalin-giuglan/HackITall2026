@@ -69,6 +69,54 @@ func TestPlanContractsSpreadsOverSuppliers(t *testing.T) {
 	}
 }
 
+func queued(id, supplier, submitted int64) client.ContractState {
+	return client.ContractState{ContractId: id, SupplierId: supplier, Status: "QUEUED",
+		DurationTicks: 20, EndTick: submitted + 20}
+}
+
+func TestQueuePremiums(t *testing.T) {
+	var q QueuePremiums
+	check := func(what string, got map[int64]int64, want int64) {
+		t.Helper()
+		if got[2] != want {
+			t.Errorf("%s: adaos %d, așteptat %d", what, got[2], want)
+		}
+	}
+	check("abia trimis", q.Observe(100, []client.ContractState{queued(1, 2, 100)}), 0)
+	check("a pierdut un rând", q.Observe(101, []client.ContractState{queued(1, 2, 100)}), 1)
+	check("același contract nu se numără iar", q.Observe(102, []client.ContractState{queued(1, 2, 100)}), 1)
+	check("două blocate deodată urcă o dată", q.Observe(110, []client.ContractState{queued(2, 2, 105), queued(3, 2, 105)}), 2)
+	for i := range int64(20) {
+		q.Observe(120+i, []client.ContractState{queued(10+i, 2, 100)})
+	}
+	check("plafon", q.Observe(140, nil), maxPremium)
+	check("coboară după liniște", q.Observe(139+premiumDecayTicks, nil), maxPremium-1)
+}
+
+func TestPlanContractsOutbidsOrSwitches(t *testing.T) {
+	in := supplyCase()
+	in.Suppliers = []client.Supplier{
+		{Id: 2, PricePerUnit: 18, CapacityPerTick: 593},
+		{Id: 4, PricePerUnit: 19, CapacityPerTick: 621},
+	}
+	for premium, want := range map[int64]struct{ supplier, price int64 }{
+		0: {2, 18},
+		1: {4, 19}, // la același preț oferit, mergem unde nu ne-am blocat
+		3: {4, 19},
+	} {
+		in.Premiums = map[int64]int64{2: premium}
+		got := PlanContracts(in)
+		if len(got) != 1 || got[0].SupplierId != want.supplier || got[0].OfferedPrice != want.price {
+			t.Errorf("adaos %d: %+v", premium, got)
+		}
+	}
+	in.Suppliers = in.Suppliers[:1]
+	in.Premiums = map[int64]int64{2: 2}
+	if got := PlanContracts(in); len(got) != 1 || got[0].OfferedPrice != 20 {
+		t.Errorf("un singur foraj: %+v", got)
+	}
+}
+
 func TestPlanContractsQueuesWhenAllFull(t *testing.T) {
 	in := supplyCase()
 	in.Suppliers[0].UsedCapacity = 593

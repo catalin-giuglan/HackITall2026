@@ -14,7 +14,45 @@ const (
 	minContractTicks = 3   // sub atât contractul abia dacă livrează
 	topUpShare       = 0.1 // nu semnăm completări mai mici de 10% din vânzări
 	shortContract    = 5   // cât scurtăm contractele când banii nu ajung
+
+	maxPremium        = 6  // cât oferim cel mult peste prețul de listă
+	premiumDecayTicks = 40 // după atâtea tick-uri fără blocaj, coborâm cu 1
 )
+
+// QueuePremiums ține minte la ce foraje au rămas contracte în coadă. Serverul
+// servește coada după prețul oferit, descrescător, iar la preț egal pe cel venit
+// mai devreme: dacă retrimitem la același preț, rămânem mereu ultimii.
+type QueuePremiums struct {
+	extra   map[int64]int64 // foraj -> peste prețul de listă
+	changed map[int64]int64 // foraj -> tick-ul ultimei schimbări
+	counted map[int64]bool  // contracte deja luate în calcul
+}
+
+// Observe primește contractele noastre și întoarce adaosul pentru fiecare foraj.
+// Un contract trimis într-un tick anterior și încă în coadă a pierdut un rând.
+func (q *QueuePremiums) Observe(tick int64, contracts []client.ContractState) map[int64]int64 {
+	if q.extra == nil {
+		q.extra, q.changed, q.counted = make(map[int64]int64), make(map[int64]int64), make(map[int64]bool)
+	}
+	raised := make(map[int64]bool) // cel mult o urcare pe foraj într-un tick
+	for _, c := range contracts {
+		if c.Status != "QUEUED" || tick <= c.EndTick-int64(c.DurationTicks) || q.counted[c.ContractId] {
+			continue
+		}
+		q.counted[c.ContractId] = true
+		if !raised[c.SupplierId] {
+			raised[c.SupplierId] = true
+			q.extra[c.SupplierId] = min(maxPremium, q.extra[c.SupplierId]+1)
+			q.changed[c.SupplierId] = tick
+		}
+	}
+	for id, extra := range q.extra {
+		if extra > 0 && tick-q.changed[id] >= premiumDecayTicks {
+			q.extra[id], q.changed[id] = extra-1, tick
+		}
+	}
+	return q.extra
+}
 
 // PlanContracts întoarce contractele de semnat în acest tick.
 //
@@ -26,9 +64,12 @@ func PlanContracts(in SupplyInput) []client.ContractRequest {
 		return nil
 	}
 
+	// Alegem după prețul pe care chiar îl oferim; la egalitate, forajul unde
+	// n-am avut blocaje.
+	offer := func(s client.Supplier) int64 { return s.PricePerUnit + in.Premiums[s.Id] }
 	suppliers := slices.Clone(in.Suppliers)
 	slices.SortStableFunc(suppliers, func(a, b client.Supplier) int {
-		return cmp.Compare(a.PricePerUnit, b.PricePerUnit)
+		return cmp.Or(cmp.Compare(offer(a), offer(b)), cmp.Compare(in.Premiums[a.Id], in.Premiums[b.Id]))
 	})
 	free := make(map[int64]int, len(suppliers))
 	for _, s := range suppliers {
@@ -42,7 +83,7 @@ func PlanContracts(in SupplyInput) []client.ContractRequest {
 	var perTick int64
 	for _, store := range in.Stores {
 		if len(suppliers) > 0 {
-			perTick += int64(missing(store, in.Tick, d)) * suppliers[0].PricePerUnit
+			perTick += int64(missing(store, in.Tick, d)) * offer(suppliers[0])
 		}
 	}
 	if perTick > 0 && cash < perTick*d {
@@ -76,7 +117,7 @@ func PlanContracts(in SupplyInput) []client.ContractRequest {
 			if quantity <= 0 {
 				break
 			}
-			got := order(s, store.ID, s.PricePerUnit, min(quantity, free[s.Id]))
+			got := order(s, store.ID, offer(s), min(quantity, free[s.Id]))
 			if got > 0 {
 				free[s.Id] -= got
 				quantity -= got
@@ -87,7 +128,7 @@ func PlanContracts(in SupplyInput) []client.ContractRequest {
 		// avem prioritate când se eliberează loc.
 		if !bought && quantity > 0 && allFull(suppliers, free) {
 			s := suppliers[0]
-			order(s, store.ID, s.PricePerUnit+1, min(quantity, s.CapacityPerTick))
+			order(s, store.ID, offer(s)+1, min(quantity, s.CapacityPerTick))
 		}
 	}
 	return requests

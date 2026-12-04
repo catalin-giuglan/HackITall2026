@@ -49,6 +49,7 @@ type Runner struct {
 	// Tranzacționare.
 	stores  map[int64]*storeMemory
 	pending []pendingContract // trimise, încă nevăzute în instantaneu
+	queue   QueuePremiums     // unde trebuie să oferim peste prețul de listă
 	csv     *csv.Writer
 }
 
@@ -391,6 +392,7 @@ func (r *Runner) onPlayingTick(ctx context.Context) {
 	supply := SupplyInput{
 		Tick: w.Tick, TicksLeft: ticksLeft, MaxDuration: r.maxDuration,
 		Cash: w.Cash, Suppliers: suppliers,
+		Premiums: r.queue.Observe(w.Tick, w.Contracts),
 	}
 	for _, store := range w.Stores {
 		memory := r.memory(store.StoreId)
