@@ -19,15 +19,13 @@ type State struct {
 
 	Phase          string
 	Tick           int64
-	Balance        int64                       // from leaderboard in TickEvent, matched by team name
-	MyStores       []client.StoreState         // from MarketEvent — only this team's stores
-	Contracts      []client.ContractState      // from ContractsEvent — only this team's contracts
+	Balance        int64                  // from leaderboard in TickEvent, matched by team name
+	MyStores       []client.StoreState    // from MarketEvent — only this team's stores
+	Contracts      []client.ContractState // from ContractsEvent — only this team's contracts
 	Leaderboard    []client.LeaderboardEntry
-	ActiveAuctions map[int64]*client.AuctionEvent // keyed by roundId; nil entry = round closed
+	ActiveAuctions map[int64]*client.AuctionEvent // open rounds keyed by roundId
 	Suppliers      []client.Supplier              // set once at startup, never changes
 	TeamName       string                         // set once at startup from the api key lookup
-	WonStores      int                            // auction rounds that closed with us as the high bidder
-	wonRounds      map[int64]bool                 // round IDs already counted in WonStores
 }
 
 // New creates a State pre-populated with the static supplier list and team name.
@@ -37,7 +35,6 @@ func New(teamName string, balance int64, suppliers []client.Supplier) *State {
 		Balance:        balance,
 		Suppliers:      suppliers,
 		ActiveAuctions: make(map[int64]*client.AuctionEvent),
-		wonRounds:      make(map[int64]bool),
 	}
 }
 
@@ -68,12 +65,6 @@ func (s *State) Apply(ev client.Event) {
 	case ev.Auction != nil:
 		a := ev.Auction
 		if a.Status == "CLOSED" {
-			// Leading a round is not winning it: count only once the round closes.
-			// (The server still enforces its own store cap.)
-			if a.CurrentLeader == s.TeamName && !s.wonRounds[a.RoundId] {
-				s.wonRounds[a.RoundId] = true
-				s.WonStores++
-			}
 			delete(s.ActiveAuctions, a.RoundId)
 		} else {
 			s.ActiveAuctions[a.RoundId] = a
@@ -103,7 +94,6 @@ func (s *State) Snapshot() Snapshot {
 		Tick:           s.Tick,
 		Balance:        s.Balance,
 		TeamName:       s.TeamName,
-		WonStores:      s.WonStores,
 		MyStores:       append([]client.StoreState{}, s.MyStores...),
 		Contracts:      append([]client.ContractState{}, s.Contracts...),
 		Leaderboard:    append([]client.LeaderboardEntry{}, s.Leaderboard...),
@@ -119,7 +109,6 @@ type Snapshot struct {
 	Tick           int64
 	Balance        int64
 	TeamName       string
-	WonStores      int
 	MyStores       []client.StoreState
 	Contracts      []client.ContractState
 	Leaderboard    []client.LeaderboardEntry
