@@ -11,7 +11,7 @@ import (
 )
 
 // localMap reconstruiește harta locală din fișierele din repository.
-func localMap(t *testing.T, teams int) *MapModel {
+func localMap(t testing.TB, teams int) *MapModel {
 	t.Helper()
 	raw, err := os.ReadFile("../../../player-console/assets/stores-geo.json")
 	if err != nil {

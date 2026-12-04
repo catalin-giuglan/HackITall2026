@@ -23,3 +23,8 @@ target/
 !/.codex/agents/optimization.toml
 !/.codex/agents/testing.toml
 !/.codex/agents/reviewer.toml
+
+# Benchmark: rezultate, versiuni păstrate și cache
+/playbot/bench/results/
+/playbot/bench/baselines/
+/playbot/bench/.cache/

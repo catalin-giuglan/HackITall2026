@@ -61,6 +61,9 @@ type InventoryItem struct {
 // ContractsEvent carries the calling team's active and queued contracts.
 type ContractsEvent struct {
 	Contracts []ContractState `json:"contracts"`
+	// IDs of this team's finished contracts; omitted while there are none.
+	Expired   []int64 `json:"expired"`
+	Cancelled []int64 `json:"cancelled"`
 }
 
 // ContractState is one supplier contract's current state.

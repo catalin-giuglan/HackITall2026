@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hackathon/playbot/internal/client"
+	"github.com/hackathon/playbot/internal/telemetry"
 )
 
 // Runner leagă lumea de funcțiile de decizie și trimite cererile. Parte comună.
@@ -32,6 +33,8 @@ type Config struct {
 	Variation  float64 // variația aleatoare din licitație (luck.go); 0 = fără
 	Seed       uint64  // sămânța ei
 	IgnorePool bool    // nu compara avanpostul cu cele rămase (pool.go)
+
+	Metrics *telemetry.Recorder // măsurători pentru benchmark; nil = fără
 }
 
 // Runner joacă un meci.
@@ -62,6 +65,8 @@ type Runner struct {
 	pending    []pendingContract // trimise, încă nevăzute în instantaneu
 	queue      QueuePremiums     // unde trebuie să oferim peste prețul de listă
 	csv        *csv.Writer
+
+	track tracker // doar pentru măsurători (metrics.go)
 }
 
 // storeMemory este ce ținem minte despre un avanpost între tick-uri.
@@ -96,6 +101,8 @@ func (r *Runner) Run(ctx context.Context) error {
 	r.decidedTick, r.marketTick = -1, -1
 	r.maxDuration = max(r.Config.ContractDuration, minContractTicks)
 	r.stores = make(map[int64]*storeMemory)
+	r.track = newTracker()
+	defer r.finishMetrics()
 	if r.Config.Log != nil {
 		r.csv = csv.NewWriter(r.Config.Log)
 		r.csv.Write([]string{"tick", "cash", "avanpost", "stoc", "vine", "pret", "reputatie", "M", "reducere", "factor"})
@@ -115,7 +122,7 @@ func (r *Runner) Run(ctx context.Context) error {
 			if !ok {
 				return ctx.Err()
 			}
-			if r.handle(ctx, ev) {
+			if r.measuredHandle(ctx, ev, len(events)) {
 				return nil
 			}
 		}
@@ -150,7 +157,7 @@ func (r *Runner) handle(ctx context.Context, ev client.Event) bool {
 		// după o anulare, oricând; de aceea așteptăm întâi stocul tick-ului.
 		if r.World.Phase == "PLAYING" && r.World.Tick != r.decidedTick && r.marketTick == r.World.Tick {
 			r.decidedTick = r.World.Tick
-			r.onPlayingTick(ctx)
+			r.timedPlayingTick(ctx)
 		}
 	}
 	return false
@@ -173,6 +180,7 @@ func (r *Runner) onAuctionEvent(ctx context.Context, a client.AuctionEvent) {
 	if a.Status == "CLOSED" {
 		slog.Info("runda închisă", "avanpost", a.StoreName, "castigator", a.CurrentLeader,
 			"suma", a.CurrentHighBid, "rezultat", a.WinOutcome)
+		r.observeRoundClosed(a)
 		r.syncOwners(ctx)
 		r.refreshMoney(ctx)
 		return
@@ -193,6 +201,7 @@ func (r *Runner) onAuctionEvent(ctx context.Context, a client.AuctionEvent) {
 	r.refreshMoney(ctx)
 
 	in := r.auctionInput(a)
+	r.observeRoundOpen(a, in)
 	slog.Info("runda deschisă", "avanpost", a.StoreName, "calitate", math.Round(in.Estimate.Quality*100)/100,
 		"limita", BidLimit(in), "marja", in.Margin, "obligatoriu", in.MustBid, "avem", in.MyStores,
 		"mai_bune", in.Pool.Better, "ramase", in.Pool.Remaining, "runde_pierdute", r.blind)
@@ -259,8 +268,10 @@ func (r *Runner) onAuction(ctx context.Context) {
 	if round == nil || r.World.Phase != "AUCTION" || time.Since(r.lastBid) < bidPause(r.World.Map.Settings) {
 		return
 	}
+	started := time.Now()
 	in := r.auctionInput(*round)
 	amount, ok := DecideBid(in)
+	r.Config.Metrics.Duration("decision.auction", time.Since(started))
 	if !ok {
 		return
 	}
@@ -271,6 +282,8 @@ func (r *Runner) onAuction(ctx context.Context) {
 	// Cât durează dus-întors și cât mai era la trimitere: pe rețeaua de la
 	// concurs arată cât de târziu putem licita.
 	took, left := time.Since(r.lastBid).Milliseconds(), in.TimeLeft.Milliseconds()
+	r.observeBid(err)
+	r.Config.Metrics.Sample("auction.time_left_ms", float64(left))
 	if err != nil {
 		slog.Warn("ofertă respinsă", "avanpost", round.StoreName, "suma", amount,
 			"dus_intors_ms", took, "ramas_ms", left, "err", err)
@@ -414,12 +427,35 @@ func (r *Runner) contracts() []client.ContractState {
 	return all
 }
 
+// timedPlayingTick este onPlayingTick plus cât a durat: în total, doar calculul
+// și de la sosirea tick-ului până la ultima cerere.
+func (r *Runner) timedPlayingTick(ctx context.Context) {
+	m := r.Config.Metrics
+	if m == nil {
+		r.onPlayingTick(ctx)
+		return
+	}
+	if !r.track.tickAt.IsZero() {
+		m.Duration("sse.snapshot_age", time.Since(r.track.tickAt))
+	}
+	busy, start := m.Busy(), time.Now()
+	r.onPlayingTick(ctx)
+	total := time.Since(start)
+	m.Add("ticks.decided", 1)
+	m.Duration("decision.tick_total", total)
+	m.Duration("decision.tick_compute", max(0, total-(m.Busy()-busy)))
+	if !r.track.tickAt.IsZero() {
+		m.Duration("cycle.tick", time.Since(r.track.tickAt))
+	}
+}
+
 // onPlayingTick rulează o dată pe tick în PLAYING.
 func (r *Runner) onPlayingTick(ctx context.Context) {
 	w := &r.World
 	// După o (re)conectare, zonele vin abia la tick-ul următor; fără ele cererea
 	// ar ieși zero și am pune un preț la care nu cumpără nimeni.
 	if len(w.Stores) == 0 || len(w.Zones) == 0 {
+		r.Config.Metrics.Add("ticks.incomplete_state", 1)
 		return
 	}
 	c, cancel := context.WithTimeout(ctx, requestTimeout)
@@ -501,6 +537,7 @@ func (r *Runner) onPlayingTick(ctx context.Context) {
 			}
 		}
 
+		r.observeStore(store, stock, *memory, price, w.Zones)
 		demand := adjustedDemand(maxDemand, memory.state)
 		memory.tick, memory.stock, memory.incoming = w.Tick, stock, incoming
 		memory.forecast = math.Min(DemandAt(float64(price), reservation, demand),
@@ -526,7 +563,9 @@ var durationLimit = regexp.MustCompile(`must not exceed the limit of (\d+)`)
 func (r *Runner) submit(ctx context.Context, request client.ContractRequest) {
 	c, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	if err := r.Client.SubmitContract(c, request); err != nil {
+	err := r.Client.SubmitContract(c, request)
+	r.observeSubmit(request, err)
+	if err != nil {
 		if found := durationLimit.FindStringSubmatch(err.Error()); found != nil {
 			if limit, e := strconv.Atoi(found[1]); e == nil && limit < r.maxDuration {
 				r.maxDuration = max(limit, 2)
@@ -549,7 +588,9 @@ func (r *Runner) cancelStuck(ctx context.Context) {
 			continue
 		}
 		c, cancel := context.WithTimeout(ctx, requestTimeout)
-		if err := r.Client.CancelContract(c, k.ContractId); err != nil {
+		err := r.Client.CancelContract(c, k.ContractId)
+		r.observeCancel(k.ContractId, err)
+		if err != nil {
 			slog.Warn("anulare respinsă", "contract", k.ContractId, "err", err)
 		}
 		cancel()

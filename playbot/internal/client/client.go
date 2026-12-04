@@ -20,7 +20,17 @@ type Client struct {
 
 	idleTimeout time.Duration // silence after which the stream reconnects; 0 = default
 	dropped     atomic.Int64  // stream events discarded because the reader was behind
+
+	// OnStream, when set, is told when the stream connects and when it is lost.
+	// It runs on the stream goroutine. Set it before StreamEvents.
+	OnStream func(connected bool)
 }
+
+// SetTransport replaces the HTTP transport, so requests can be measured.
+func (c *Client) SetTransport(rt http.RoundTripper) { c.http.Transport = rt }
+
+// Dropped is how many stream events were discarded so far.
+func (c *Client) Dropped() int64 { return c.dropped.Load() }
 
 // New creates a Client for the given server URL and team API key.
 func New(baseURL, apiKey string) *Client {

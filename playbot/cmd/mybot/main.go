@@ -11,14 +11,19 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
+	"runtime/pprof"
+	"runtime/trace"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/hackathon/playbot/internal/brain"
 	"github.com/hackathon/playbot/internal/client"
+	"github.com/hackathon/playbot/internal/telemetry"
 )
 
 func main() {
@@ -34,6 +39,9 @@ func main() {
 	variation := flag.Float64("variatie", 0.15, "variația aleatoare a ofertelor (0 = deloc, maxim 0.5)")
 	seed := flag.Uint64("seed", 0, "sămânța variației; 0 = alta la fiecare pornire")
 	noPool := flag.Bool("fara-comparatie", false, "nu compara avanpostul cu cele rămase de licitat")
+	metricsFile := flag.String("metrics", "", "JSON cu măsurătorile meciului (pentru benchmark)")
+	cpuProfile := flag.String("cpuprofile", "", "profil de procesor pentru go tool pprof")
+	traceFile := flag.String("trace", "", "urmă de execuție pentru go tool trace")
 	flag.Parse()
 	if *variation < 0 || *variation > 0.5 {
 		slog.Error("--variatie trebuie să fie între 0 și 0.5")
@@ -51,8 +59,9 @@ func main() {
 	c := client.New(*server, *apiKey)
 	if !*watch && !*inspect {
 		slog.Info("licitație", "variatie", *variation, "seed", *seed, "comparam_cu_ramasele", !*noPool)
+		defer profile(*cpuProfile, *traceFile)()
 		play(c, brain.Config{PlayingTicks: *ticks, ContractDuration: *duration,
-			Variation: *variation, Seed: *seed, IgnorePool: *noPool}, *logFile)
+			Variation: *variation, Seed: *seed, IgnorePool: *noPool}, *logFile, *metricsFile)
 		return
 	}
 	loadCtx, cancelLoad := context.WithTimeout(context.Background(), 30*time.Second)
@@ -95,7 +104,7 @@ func main() {
 	printAll(m, params)
 }
 
-func play(c *client.Client, config brain.Config, logFile string) {
+func play(c *client.Client, config brain.Config, logFile, metricsFile string) {
 	if logFile != "" {
 		file, err := os.Create(logFile)
 		if err != nil {
@@ -107,10 +116,90 @@ func play(c *client.Client, config brain.Config, logFile string) {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	// Fluxul de evenimente trăiește cât runCtx.
+	runCtx, stopRun := context.WithCancel(ctx)
+	defer stopRun()
+	var finish func(error)
+	if metricsFile != "" {
+		config.Metrics, finish = measure(runCtx, c, metricsFile)
+	}
 	runner := &brain.Runner{Client: c, Config: config}
-	if err := runner.Run(ctx); err != nil && ctx.Err() == nil {
+	err := runner.Run(runCtx)
+	completed := err == nil && ctx.Err() == nil
+	stopRun()
+	if finish != nil {
+		var result error
+		if !completed {
+			result = context.Canceled
+		}
+		finish(result)
+	}
+	if err != nil && ctx.Err() == nil {
 		slog.Error("botul s-a oprit", "err", err)
 		os.Exit(1)
+	}
+}
+
+// measure leagă măsurătorile de client și întoarce funcția care le scrie.
+func measure(ctx context.Context, c *client.Client, path string) (*telemetry.Recorder, func(error)) {
+	m := telemetry.New()
+	c.SetTransport(m.Transport(nil))
+	var lost time.Time
+	c.OnStream = func(connected bool) {
+		switch {
+		case ctx.Err() != nil: // închidem noi fluxul, la final
+		case !connected:
+			lost = time.Now()
+			m.Add("sse.disconnects", 1)
+		default:
+			m.Add("sse.connects", 1)
+			if !lost.IsZero() {
+				m.Duration("sse.recovery", time.Since(lost))
+				lost = time.Time{}
+			}
+		}
+	}
+	sampling, stop := context.WithCancel(context.Background())
+	done := m.SampleResources(sampling)
+	return m, func(err error) {
+		if err == nil {
+			m.Add("game.finished", 1)
+		}
+		stop()
+		<-done
+		// Ce rămâne după închiderea fluxului și a conexiunilor ar fi o scurgere.
+		http.DefaultTransport.(*http.Transport).CloseIdleConnections()
+		time.Sleep(200 * time.Millisecond)
+		m.Set("proc.goroutines_end", float64(runtime.NumGoroutine()))
+		if err := m.WriteFile(path); err != nil {
+			slog.Error("nu pot scrie --metrics", "err", err)
+		}
+	}
+}
+
+// profile pornește profilarea cerută; funcția întoarsă o închide.
+func profile(cpu, tracing string) func() {
+	var closers []func()
+	start := func(path string, begin func(*os.File) error, end func()) {
+		if path == "" {
+			return
+		}
+		file, err := os.Create(path)
+		if err == nil {
+			err = begin(file)
+		}
+		if err != nil {
+			slog.Error("nu pot porni profilarea", "fisier", path, "err", err)
+			os.Exit(1)
+		}
+		closers = append(closers, func() { end(); file.Close() })
+	}
+	start(cpu, func(f *os.File) error { return pprof.StartCPUProfile(f) }, pprof.StopCPUProfile)
+	start(tracing, func(f *os.File) error { return trace.Start(f) }, trace.Stop)
+	return func() {
+		for _, c := range closers {
+			c()
+		}
 	}
 }
 

@@ -21,6 +21,8 @@ type Event struct {
 	Market    *MarketEvent
 	Contracts *ContractsEvent
 	ZoneStats *ZoneStatsEvent
+
+	Received time.Time // when the stream goroutine read it
 }
 
 // StreamEvents opens GET /stream and sends parsed events to the returned channel.
@@ -106,6 +108,10 @@ func (c *Client) readStream(parent context.Context, ch chan<- Event) error {
 	}
 
 	slog.Info("SSE stream connected")
+	if c.OnStream != nil {
+		c.OnStream(true)
+		defer c.OnStream(false)
+	}
 
 	// SSE wire format:
 	//   event: tick
@@ -138,6 +144,7 @@ func (c *Client) readStream(parent context.Context, ch chan<- Event) error {
 				slog.Debug("failed to parse event", "name", eventName, "err", err)
 				continue
 			}
+			ev.Received = time.Now()
 			// Non-blocking send: if the channel is full, drop the event.
 			// This prevents the SSE goroutine from backing up if strategy is slow.
 			select {
