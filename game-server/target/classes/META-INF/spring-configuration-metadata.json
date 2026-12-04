@@ -1,0 +1,270 @@
+{
+  "groups": [
+    {
+      "name": "game",
+      "type": "com.hackathon.retail.config.GameProperties",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "security",
+      "type": "com.hackathon.retail.config.SecurityProperties",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "sse",
+      "type": "com.hackathon.retail.config.SseProperties",
+      "sourceType": "com.hackathon.retail.config.SseProperties"
+    }
+  ],
+  "properties": [
+    {
+      "name": "game.auction-bid-cooldown-ms",
+      "type": "java.lang.Long",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.auction-max-bid",
+      "type": "java.lang.Long",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.auction-max-stores-per-team",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.auction-min-bid",
+      "type": "java.lang.Long",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.auction-poll-interval-ms",
+      "type": "java.lang.Long",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.auction-round-duration-seconds",
+      "type": "java.lang.Integer",
+      "description": "Seconds each auction round stays open for bids.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.contract-cancel-penalty-percent",
+      "type": "java.lang.Integer",
+      "description": "Penalty (% of the refund) kept by the house when a contract is cancelled early.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.demand-elasticity-k",
+      "type": "java.lang.Double",
+      "description": "Demand elasticity: a SKU's reservation price (where demand hits 0) is this x its wholesale cost.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.demand-per-customer",
+      "type": "java.lang.Double",
+      "description": "Units each customer wants per tick; total demand = round(customers * this). The core scarcity dial.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.expose-queued-demand",
+      "type": "java.lang.Boolean",
+      "description": "false = queued demand per supplier is hidden; true = GET \/suppliers includes queuedQuantity (sum of QUEUED quantityPerTick).",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.fulfillment-reward-scale",
+      "type": "java.lang.Double",
+      "description": "How fast rating climbs when a store beats the fulfillment target (gentle, so recovery is gradual).",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.fulfillment-target",
+      "type": "java.lang.Double",
+      "description": "Neutral fraction of demand served; above it earns rating, below it loses rating.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.initial-rating",
+      "type": "java.lang.Double",
+      "description": "Rating every store opens the game on.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.max-contract-duration-fraction",
+      "type": "java.lang.Double",
+      "description": "Max contract length as a fraction of total configured game ticks. 1.0 preserves the game-length limit. Smaller values shorten capacity reservations; expiry releases capacity for queued contracts. Must be in (0, 1]; validated at startup.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.max-rating",
+      "type": "java.lang.Double",
+      "description": "Rating ceiling.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.min-rating",
+      "type": "java.lang.Double",
+      "description": "Rating floor — a non-zero value keeps a struggling store alive (some customers, can recover).",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.player-store-revenue-summary-visibility",
+      "type": "java.lang.Boolean",
+      "description": "Allow players to read five-tick store revenue summaries; spectators\/admins always can.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.player-store-revenue-visibility",
+      "type": "java.lang.Boolean",
+      "description": "Allow players to read store revenue totals; spectators\/admins always can.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.player-supplier-associations-visibility",
+      "type": "java.lang.Boolean",
+      "description": "Allow players to read supplier\/team associations; spectators\/admins always can.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.public-store-visibility",
+      "type": "java.lang.Boolean",
+      "description": "When false, players can read inventory\/prices only for their own stores.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.rating-delta-scale",
+      "type": "java.lang.Double",
+      "description": "How strongly being cheaper\/pricier than the zone average moves rating each tick.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.spectator-price-visibility",
+      "type": "java.lang.Boolean",
+      "description": "Allow spectators to read all store prices when public visibility is disabled.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.sse-queue-capacity",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.sse-send-timeout-ms",
+      "type": "java.lang.Long",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.starting-balance",
+      "type": "java.lang.Long",
+      "description": "Cash each team starts the game with.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.stockout-penalty-scale",
+      "type": "java.lang.Double",
+      "description": "Rating penalty per unit fraction of demand served below the fulfillment target.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "game.tick-interval-ms",
+      "type": "java.lang.Long",
+      "description": "Real-world milliseconds between simulation ticks.",
+      "sourceType": "com.hackathon.retail.config.GameProperties"
+    },
+    {
+      "name": "security.authentication-attempts-per-ip-per-second",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.failed-authentication-per-ip-per-minute",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.max-contracts-per-team",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.max-json-bytes",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.max-live-contracts-per-team",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.max-stream-identities",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.max-tracked-clients",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.max-zip-entries",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.max-zip-entry-bytes",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.max-zip-total-bytes",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.mutations-per-second",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.pricing-history-per-variant",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.reconnects-per-minute",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.requests-per-second",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.stream-heartbeat-ms",
+      "type": "java.lang.Long",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "security.stream-lifetime-ms",
+      "type": "java.lang.Long",
+      "sourceType": "com.hackathon.retail.config.SecurityProperties"
+    },
+    {
+      "name": "sse.sse-queue-capacity",
+      "type": "java.lang.Integer",
+      "sourceType": "com.hackathon.retail.config.SseProperties"
+    },
+    {
+      "name": "sse.sse-send-timeout-ms",
+      "type": "java.lang.Long",
+      "sourceType": "com.hackathon.retail.config.SseProperties"
+    }
+  ],
+  "hints": [],
+  "ignored": {
+    "properties": []
+  }
+}
