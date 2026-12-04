@@ -67,7 +67,7 @@ Idei de testat:
 
 Risc: o ofertă trimisă prea târziu se pierde. Trebuie măsurată latența.
 
-În `ZONE_PARALLEL` putem conduce mai multe runde deodată; le câștigăm pe cele două cu ofertele cele mai mari, adică pe cele mai scumpe.
+Organizatorii au confirmat că finala folosește `SEQUENTIAL`, deci `ZONE_PARALLEL` nu ne interesează.
 
 ### 1.7. Contracte și final de meci
 
@@ -90,7 +90,7 @@ Risc: o ofertă trimisă prea târziu se pierde. Trebuie măsurată latența.
 | Prețurile și stocul rivalilor | ascunse implicit | doar dacă organizatorii le activează |
 | Setările licitației | `/game/state` → `auctionSettings` | oricând |
 
-Dacă harta e aceeași în toate rundele, botul poate salva după prima rundă apartenența avanposturilor la zone.
+Organizatorii au confirmat 3 hărți diferite, deci botul nu păstrează nimic de la o rundă la alta.
 
 ## 3. Valoarea unui avanpost
 
@@ -135,4 +135,6 @@ Dacă concursul e duminică, 6 decembrie, au rămas circa două zile.
 
 **Python sau Go?** Recomand Go dacă renunțăm la antrenare: scheletul are deja conexiunea și starea. Python doar dacă vrem simulator și optimizare cu cod comun.
 
-**De întrebat organizatorii:** număr de tick-uri și durata lor, harta (aceeași în toate rundele?), strategia de licitație și durata rundei, fracția maximă de contract, vizibilitatea prețurilor rivalilor și a cererii din coadă, de unde rulează botul.
+**Aflate de la organizatori:** tick „probabil” de 2 secunde în PLAYING, licitație `SEQUENTIAL`, 3 hărți diferite; botul rulează pe laptopul nostru.
+
+**Încă de întrebat:** număr de tick-uri, fracția maximă de contract, dacă parametrii de cerere și reputație sunt cei impliciți.
