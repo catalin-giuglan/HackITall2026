@@ -61,6 +61,19 @@ După ce scrie că așteaptă `Team Alpha`, pornim botul nostru în alt terminal
 - La final, clasamentul se vede în admin, la rezultate.
 - Harta este inventată după proporțiile celei locale. Adversarii se înghesuie la cel mai ieftin foraj și rămân fără marfă, deci scorul nostru contra lor iese mult mai bun decât ar ieși contra unor echipe reale.
 
+## Variația aleatoare
+
+Fiecare adversar își trage propriile valori în jurul profilului (limita, momentul ofertei, prețul, cantitatea), iar limita și momentul mai diferă puțin de la o rundă la alta. Așa, două copii ale aceluiași profil nu mai oferă aceeași sumă.
+
+- `--variatie 0.25` (implicit) cât diferă; `0` = exact ca în profil.
+- `--seed N` aceleași valori ca la rularea în care s-a afișat sămânța. Meciul întreg nu se repetă identic, pentru că ordinea rundelor o alege serverul.
+
+Și botul nostru are variație la sumă și moment: `--variatie` (implicit 0.15) și `--seed` la `cmd/mybot`.
+
+## Comparăm două variante ale botului
+
+`--rezervate K --chei fisier.txt` lasă K echipe fără adversar și le scrie cheile în fișier, câte o linie `cheie nume`. Pornim cu ele alte copii ale botului nostru, în același meci. Licitația pornește după ce s-au conectat toate.
+
 ## Cum schimbăm sau adăugăm un adversar
 
 Fiecare profil e un fișier în `profiles/`. Modificăm valorile și rulăm din nou cu `go run`. Pentru unul nou, copiem un fișier și îl dăm ca nume (`--bot numele=cheie`) sau ca drum (`--bot ./altul.json=cheie`).

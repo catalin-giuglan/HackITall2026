@@ -25,6 +25,12 @@ type bot struct {
 	c       *client.Client
 	log     *slog.Logger
 
+	// Variația aleatoare (variatie.go).
+	variation    float64
+	seed         uint64
+	number       int            // al câtelea adversar din proces
+	roundAuction AuctionProfile // profilul de licitație pentru runda deschisă
+
 	team   string
 	cash   int64
 	phase  string
@@ -132,6 +138,7 @@ func (b *bot) onAuction(ctx context.Context, a client.AuctionEvent) {
 	}
 	b.lastRound = a.RoundId
 	b.roundNo++
+	b.roundAuction = varyRound(b.profile.Auction, b.variation, b.seed, b.number, b.roundNo)
 	b.refresh(ctx)
 	// Termenul e în ceasul serverului: runda s-a deschis la termen − durată.
 	duration := time.Duration(b.settings.RoundDurationSeconds) * time.Second
@@ -168,7 +175,7 @@ func (b *bot) maybeBid(ctx context.Context) {
 	if r == nil || b.phase != "AUCTION" || time.Since(b.lastBid) < bidPause {
 		return
 	}
-	amount := nextBid(b.profile.Auction, situation{
+	amount := nextBid(b.roundAuction, situation{
 		roundNo: b.roundNo, owned: b.owned, maxStores: b.settings.MaxStoresPerTeam,
 		cash: b.cash, high: r.CurrentHighBid, leading: r.CurrentLeader == b.team,
 		timeLeft: time.Until(time.UnixMilli(r.EndsAtEpochMs).Add(b.clockOffset)),

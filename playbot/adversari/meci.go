@@ -33,6 +33,7 @@ type matchConfig struct {
 	tickMs     int
 	roundSec   int
 	startMoney int
+	reserved   int // echipe lăsate boților porniți separat, pe lângă a noastră
 }
 
 type admin struct {
@@ -95,6 +96,7 @@ type match struct {
 	mine      string
 	teamIds   []int64
 	opponents []entry
+	reserved  []team // cu chei noi, fără adversar
 }
 
 // prepare creează tot ce trebuie și publică jocul. Nu atinge un meci în curs.
@@ -124,6 +126,11 @@ func (a *admin) prepare(ctx context.Context, cfg matchConfig, profiles []string)
 	m := &match{mine: cfg.myTeam, teamIds: []int64{mine}}
 	for i, t := range opponents {
 		m.teamIds = append(m.teamIds, t.Id)
+		if i < cfg.reserved {
+			m.reserved = append(m.reserved, t)
+			continue
+		}
+		i -= cfg.reserved
 		m.opponents = append(m.opponents, entry{profiles[i%len(profiles)], t.ApiKey})
 	}
 

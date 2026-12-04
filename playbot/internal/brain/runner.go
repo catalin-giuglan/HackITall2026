@@ -27,6 +27,10 @@ type Config struct {
 	PlayingTicks     int       // 0 = necunoscută
 	ContractDuration int       // durata cerută; scade singură dacă serverul o refuză
 	Log              io.Writer // CSV pe tick și avanpost; poate fi nil
+
+	Variation  float64 // variația aleatoare din licitație (luck.go); 0 = fără
+	Seed       uint64  // sămânța ei
+	IgnorePool bool    // nu compara avanpostul cu cele rămase (pool.go)
 }
 
 // Runner joacă un meci.
@@ -45,6 +49,8 @@ type Runner struct {
 	clockOffset time.Duration // ceasul nostru minus al serverului, plus întârzierea
 	haveOffset  bool
 	lastBid     time.Time
+	rounds      int  // câte runde am văzut deschise
+	luck        Luck // abaterea rundei curente
 
 	// Tranzacționare.
 	stores  map[int64]*storeMemory
@@ -166,6 +172,8 @@ func (r *Runner) onAuctionEvent(ctx context.Context, a client.AuctionEvent) {
 		return
 	}
 	r.seenRound = a.RoundId
+	r.rounds++
+	r.luck = DrawLuck(r.Config.Seed, r.rounds, r.Config.Variation)
 
 	// Termenul e dat în ceasul serverului: runda s-a deschis la termen − durată.
 	duration := time.Duration(r.World.Map.Settings.RoundDurationSeconds) * time.Second
@@ -179,7 +187,8 @@ func (r *Runner) onAuctionEvent(ctx context.Context, a client.AuctionEvent) {
 
 	in := r.auctionInput(a)
 	slog.Info("runda deschisă", "avanpost", a.StoreName, "calitate", math.Round(in.Estimate.Quality*100)/100,
-		"limita", BidLimit(in), "marja", in.Margin, "obligatoriu", in.MustBid, "avem", in.MyStores)
+		"limita", BidLimit(in), "marja", in.Margin, "obligatoriu", in.MustBid, "avem", in.MyStores,
+		"mai_bune", in.Pool.Better, "ramase", in.Pool.Remaining)
 }
 
 func (r *Runner) auctionInput(a client.AuctionEvent) AuctionInput {
@@ -189,9 +198,17 @@ func (r *Runner) auctionInput(a client.AuctionEvent) AuctionInput {
 	if ticks <= 0 {
 		ticks = 600
 	}
+	params := ValuationParams{ContractDuration: r.maxDuration, PlayingTicks: ticks}
+	estimate := EstimateOutpost(m, a.StoreName, params)
+	var pool Pool
+	if !r.Config.IgnorePool {
+		pool = RemainingPool(m, estimate, params)
+	}
 	return AuctionInput{
 		Round:       a,
-		Estimate:    EstimateOutpost(m, a.StoreName, ValuationParams{ContractDuration: r.maxDuration, PlayingTicks: ticks}),
+		Estimate:    estimate,
+		Pool:        pool,
+		Luck:        r.luck,
 		TimeLeft:    time.Until(time.UnixMilli(a.EndsAtEpochMs).Add(r.clockOffset)),
 		MyName:      r.World.MyName,
 		Cash:        r.World.Cash,

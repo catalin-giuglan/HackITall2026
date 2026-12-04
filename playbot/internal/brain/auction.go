@@ -15,6 +15,8 @@ const (
 	secondMinQuality  = 0.9             // sub atât nu merită al doilea
 	openingShare      = 0.5             // prima noastră ofertă, din limită
 	raiseShare        = 1.0 / 6         // pasul de supralicitare, din limită
+	poolSwing         = 0.25            // cât mută limita locul avanpostului între cele rămase
+	secondMaxBetter   = 0.4             // al doilea: nu dacă o parte mai mare din rest e mai bună
 )
 
 // BidLimit este cel mai mult cât vrem să dăm pentru avanpostul curent.
@@ -26,7 +28,8 @@ func BidLimit(in AuctionInput) int64 {
 		fraction, minQuality = secondFraction, secondMinQuality
 	}
 	// Spre finalul licitației nu mai avem de unde alege.
-	if in.TotalStores > 0 && in.RoundsLeft*3 <= in.TotalStores {
+	late := in.TotalStores > 0 && in.RoundsLeft*3 <= in.TotalStores
+	if late {
 		minQuality = 0
 	}
 	if in.MyStores == 0 && in.Margin <= 0 {
@@ -34,6 +37,15 @@ func BidLimit(in AuctionInput) int64 {
 	}
 	if quality < minQuality {
 		return 0
+	}
+	// Comparația cu ce urmează: dăm mai mult pe cel mai bun rămas, mai puțin
+	// când vin multe mai bune. Al doilea loc îl păstrăm pentru unul bun.
+	if in.Pool.Remaining > 0 {
+		better := in.Pool.BetterShare()
+		if in.MyStores > 0 && !late && better > secondMaxBetter {
+			return 0
+		}
+		fraction *= 1 + poolSwing*(1-2*better)
 	}
 
 	// Păstrăm bani de un contract pentru fiecare avanpost, dar cel mult jumătate.
@@ -75,6 +87,7 @@ func DecideBid(in AuctionInput) (amount int64, ok bool) {
 	if d := time.Duration(in.Settings.RoundDurationSeconds) * time.Second / 2; d > 0 {
 		window = min(window, d)
 	}
+	window = time.Duration(float64(window) * (1 - in.Luck.Window))
 	if in.TimeLeft <= 0 || in.TimeLeft > window {
 		return 0, false
 	}
@@ -86,10 +99,11 @@ func DecideBid(in AuctionInput) (amount int64, ok bool) {
 	}
 
 	limit := BidLimit(in)
+	spread := 1 + in.Luck.Amount // nu poate trece peste limită
 	if high == 0 {
-		amount = max(minBid, int64(float64(limit)*openingShare))
+		amount = max(minBid, min(limit, int64(float64(limit)*openingShare*spread)))
 	} else {
-		amount = high + max(1, int64(float64(limit)*raiseShare))
+		amount = high + max(1, int64(float64(limit)*raiseShare*spread))
 		if amount > limit && limit > high {
 			amount = limit
 		}

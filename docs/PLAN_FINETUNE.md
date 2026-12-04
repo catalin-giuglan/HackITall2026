@@ -29,6 +29,19 @@ Când mai multe echipe cereau de la același foraj, contractul nostru rămânea 
 
 De verificat la 20 de echipe, unde aglomerația e mai mare.
 
+### Încercare: comparăm avanpostul cu cele rămase (`pool.go`)
+
+12 meciuri locale, 20 de echipe, 40 de avanposturi, 100 de tick-uri a 500 ms, runde de 3 s. În fiecare: 5 boți cu comparația, 5 fără (`--fara-comparatie`), 10 adversari cu variație. Ambele grupe cu `--variatie 0.15`.
+
+| | Fără | Cu |
+|---|---|---|
+| scor mediu | 437.478 | 478.386 (+9%) |
+| scor median | 432.364 | 479.066 (+11%) |
+| preț mediu pe avanpost | 26.409 | 32.640 |
+| descalificări | 0 | 0 |
+
+„Cu” a avut media mai mare în 8 din 12 meciuri. Decizie: păstrăm, de reverificat cu `poolSwing` și `secondMaxBetter` diferite. Meciurile sunt scurte și boții noștri licitează între ei, deci cifrele nu spun cât ne ajută contra altor echipe. Efectul variației aleatoare asupra scorului nu a fost măsurat.
+
 ## 2. Cum măsurăm (înainte să schimbăm ceva)
 
 1. Păstrăm o copie compilată a versiunii de bază:
