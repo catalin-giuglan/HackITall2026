@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -59,8 +60,32 @@ func (c *Client) StreamEvents(ctx context.Context) <-chan Event {
 	return ch
 }
 
-// readStream opens one SSE connection and reads events until an error occurs.
-func (c *Client) readStream(ctx context.Context, ch chan<- Event) error {
+// The server sends a heartbeat every 15 s, so a longer silence means the
+// connection is dead even if no error was reported (typical on Wi-Fi).
+const defaultIdleTimeout = 40 * time.Second
+
+// readStream opens one SSE connection and reads events until an error occurs
+// or nothing at all arrives for the idle timeout.
+func (c *Client) readStream(parent context.Context, ch chan<- Event) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	idle := c.idleTimeout
+	if idle <= 0 {
+		idle = defaultIdleTimeout
+	}
+	var silent atomic.Bool
+	watchdog := time.AfterFunc(idle, func() {
+		silent.Store(true)
+		cancel() // unblocks both the request and the body read
+	})
+	defer watchdog.Stop()
+	silence := func(err error) error {
+		if silent.Load() {
+			return fmt.Errorf("stream: nothing received for %v", idle)
+		}
+		return err
+	}
+
 	url := fmt.Sprintf("%s/stream", c.baseURL)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -72,7 +97,7 @@ func (c *Client) readStream(ctx context.Context, ch chan<- Event) error {
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return silence(err)
 	}
 	defer resp.Body.Close()
 
@@ -89,6 +114,7 @@ func (c *Client) readStream(ctx context.Context, ch chan<- Event) error {
 	var eventName string
 	scanner := bufio.NewScanner(resp.Body)
 	for scanner.Scan() {
+		watchdog.Reset(idle)
 		line := scanner.Text()
 
 		if line == "" {
@@ -104,6 +130,9 @@ func (c *Client) readStream(ctx context.Context, ch chan<- Event) error {
 
 		if strings.HasPrefix(line, "data:") {
 			data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+			if eventName == "heartbeat" {
+				continue
+			}
 			ev, err := parseEvent(eventName, data)
 			if err != nil {
 				slog.Debug("failed to parse event", "name", eventName, "err", err)
@@ -114,12 +143,16 @@ func (c *Client) readStream(ctx context.Context, ch chan<- Event) error {
 			select {
 			case ch <- ev:
 			default:
-				slog.Debug("event channel full, dropping event", "name", eventName)
+				// Log the first and then every 100th, so a backlog is visible
+				// without flooding the log.
+				if n := c.dropped.Add(1); n == 1 || n%100 == 0 {
+					slog.Warn("event channel full, dropping events", "name", eventName, "dropped", n)
+				}
 			}
 		}
 	}
 
-	return scanner.Err()
+	return silence(scanner.Err())
 }
 
 // parseEvent decodes a raw SSE data string into a typed Event.

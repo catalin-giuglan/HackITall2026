@@ -18,11 +18,20 @@ import (
 // These are set from CLI flags in main.go.
 type Config struct {
 	BidMultiplier float64 // fraction of balance to bid in auctions
+	MaxStores     int     // stop bidding after winning this many stores
 	PriceMargin   float64 // markup over supplier cost (e.g. 1.2 = 20% above cost)
 	ContractQty   int     // units per tick per supplier contract
 	ContractDur   int     // duration in ticks per supplier contract
-	MaxContracts  int     // max simultaneous active+queued contracts
+	MaxContracts  int     // max suppliers per store, one live contract with each
 }
+
+// Contract updates reach the bot after the tick that triggers the strategy, so a
+// contract we just signed is missing from the next snapshot. For this many ticks
+// we trust our own record instead of signing it a second time.
+const confirmWindowTicks = 3
+
+// supplyKey identifies the contract between one store and one supplier.
+type supplyKey struct{ storeId, supplierId int64 }
 
 // NaiveStrategy plays the game with simple fixed rules.
 type NaiveStrategy struct {
@@ -34,17 +43,14 @@ type NaiveStrategy struct {
 	// phase to avoid spamming bids every tick for the same round.
 	lastBidRounds map[int64]bool
 
-	// pendingBids counts successful PlaceBid calls that have not yet been
-	// confirmed via SSE (i.e. WonStores hasn't caught up yet). Used together
-	// with WonStores to stop bidding as soon as we've placed one winning bid,
-	// without waiting for the SSE round-trip.
-	pendingBids int
-
 	// pricedSlots tracks which (storeId, category, tier) combinations have
 	// already been priced so we don't spam the server with repeat calls.
 	// map key format: "storeId:productCategory:qualityTier"
 	// This is intentionally never reset — prices don't change during a game.
 	pricedSlots map[string]bool
+
+	// submittedAt holds the tick of our last accepted contract per store and supplier.
+	submittedAt map[supplyKey]int64
 }
 
 // New creates a NaiveStrategy.
@@ -55,6 +61,7 @@ func New(cfg Config, c *client.Client, s *game.State) *NaiveStrategy {
 		state:         s,
 		lastBidRounds: make(map[int64]bool),
 		pricedSlots:   make(map[string]bool),
+		submittedAt:   make(map[supplyKey]int64),
 	}
 }
 
@@ -137,8 +144,13 @@ func (n *NaiveStrategy) handleSingleAuction(ctx context.Context, auction *client
 		slog.Warn("auction: could not read balance", "err", err)
 		return
 	}
-	if amount < 1 {
-		amount = 1
+
+	// Bid a fixed fraction of the balance. That is also our limit: if someone
+	// already offers as much or more, let them have the store.
+	amount := min(int64(float64(me.Balance)*n.cfg.BidMultiplier), me.Balance)
+	if amount < 1 || amount <= auction.CurrentHighBid {
+		slog.Debug("auction: passing", "store", auction.StoreName, "limit", amount, "currentHigh", auction.CurrentHighBid)
+		return
 	}
 
 	slog.Info("auction: placing bid", "store", auction.StoreName, "amount", amount, "currentHigh", auction.CurrentHighBid)
@@ -147,46 +159,52 @@ func (n *NaiveStrategy) handleSingleAuction(ctx context.Context, auction *client
 		return
 	}
 	n.lastBidRounds[auction.RoundId] = true
-	n.pendingBids++ // optimistic: treat this as a won store until SSE confirms
 }
 
-// handleContracts signs supplier contracts up to the configured maximum.
+// handleContracts keeps every store we own supplied.
 func (n *NaiveStrategy) handleContracts(ctx context.Context, snap game.Snapshot) {
-	if len(snap.MyStores) == 0 {
-		return // can't contract without a store to deliver to
+	// Contracts are paid upfront, so keep track of what is left to spend this tick.
+	budget := snap.Balance
+	for _, store := range snap.MyStores {
+		budget = n.handleStoreContracts(ctx, snap, store.StoreId, budget)
 	}
-	storeId := snap.MyStores[0].StoreId // deliver to our first store
+}
 
-	// Build a supplier lookup so we can resolve category+tier from supplierId.
-	supplierById := make(map[int64]client.Supplier, len(snap.Suppliers))
-	for _, s := range snap.Suppliers {
-		supplierById[s.Id] = s
-	}
-
-	// Count contracts that are still alive (ACTIVE or QUEUED).
-	activeCount := 0
-	coveredCategories := make(map[string]bool)
+// handleStoreContracts spreads one store's supply over several suppliers: at most
+// one live contract per supplier, cheapest suppliers first, up to the configured maximum.
+// It returns what remains of the budget.
+func (n *NaiveStrategy) handleStoreContracts(ctx context.Context, snap game.Snapshot, storeId, budget int64) int64 {
+	// Suppliers this store already has a contract with (ACTIVE or QUEUED).
+	covered := make(map[int64]bool)
 	for _, c := range snap.Contracts {
-		if c.Status == "ACTIVE" || c.Status == "QUEUED" {
-			activeCount++
-			if sup, ok := supplierById[c.SupplierId]; ok {
-				coveredCategories[sup.ProductCategory+":"+sup.QualityTier] = true
-			}
+		if c.StoreId == storeId && (c.Status == "ACTIVE" || c.Status == "QUEUED") {
+			covered[c.SupplierId] = true
+		}
+	}
+	// Plus those we signed so recently that the snapshot may not show them yet.
+	for key, tick := range n.submittedAt {
+		if key.storeId == storeId && snap.Tick-tick < confirmWindowTicks {
+			covered[key.supplierId] = true
 		}
 	}
 
-	if activeCount >= n.cfg.MaxContracts {
-		return // already at the limit
-	}
+	// Sort a copy: the snapshot shares its supplier list with the game state.
+	suppliers := slices.Clone(snap.Suppliers)
+	slices.SortStableFunc(suppliers, func(a, b client.Supplier) int {
+		return int(a.PricePerUnit - b.PricePerUnit)
+	})
 
-	// Try to add contracts up to the limit, one per uncovered supplier.
-	for _, sup := range snap.Suppliers {
-		if activeCount >= n.cfg.MaxContracts {
-			break
+	for _, sup := range suppliers {
+		if len(covered) >= n.cfg.MaxContracts {
+			return budget // already at the limit
 		}
-		key := sup.ProductCategory + ":" + sup.QualityTier
-		if coveredCategories[key] {
-			continue // already have a contract covering this category+tier
+		if covered[sup.Id] {
+			continue
+		}
+
+		cost := sup.PricePerUnit * int64(n.cfg.ContractQty) * int64(n.cfg.ContractDur)
+		if cost > budget {
+			return budget // the remaining suppliers are not cheaper
 		}
 
 		req := client.ContractRequest{
@@ -196,14 +214,16 @@ func (n *NaiveStrategy) handleContracts(ctx context.Context, snap game.Snapshot)
 			OfferedPrice:    sup.PricePerUnit, // offer exactly cost; server sorts by offered price DESC
 			DurationTicks:   n.cfg.ContractDur,
 		}
-		slog.Info("contracts: submitting", "supplier", sup.Name, "category", sup.ProductCategory, "tier", sup.QualityTier)
+		slog.Info("contracts: submitting", "supplier", sup.Name, "storeId", storeId, "price", sup.PricePerUnit)
 		if err := n.client.SubmitContract(ctx, req); err != nil {
 			slog.Warn("contracts: submit failed", "supplier", sup.Name, "err", err)
 			continue
 		}
-		coveredCategories[key] = true
-		activeCount++
+		covered[sup.Id] = true
+		n.submittedAt[supplyKey{storeId, sup.Id}] = snap.Tick
+		budget -= cost
 	}
+	return budget
 }
 
 // handlePricing sets shelf prices for products we have active contracts for.
@@ -238,7 +258,15 @@ func (n *NaiveStrategy) handlePricing(ctx context.Context, snap game.Snapshot) {
 				continue
 			}
 
-			price := int64(float64(sup.PricePerUnit) * n.cfg.PriceMargin)
+			// The store mixes suppliers, so mark up the dearest one for this product:
+			// then no batch is sold below cost when the margin is at least 1.
+			cost := sup.PricePerUnit
+			for _, other := range snap.Suppliers {
+				if other.ProductCategory == sup.ProductCategory && other.QualityTier == sup.QualityTier {
+					cost = max(cost, other.PricePerUnit)
+				}
+			}
+			price := int64(float64(cost) * n.cfg.PriceMargin)
 			if price <= 0 {
 				slog.Warn("pricing: computed price is zero or negative, skipping (check --price-margin)", "slotKey", slotKey)
 				continue

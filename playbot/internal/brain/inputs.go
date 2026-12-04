@@ -75,6 +75,8 @@ type AuctionInput struct {
 	MustBid     bool // runda nu are voie să rămână fără ofertă
 	Rivals      []Rival
 	Settings    AuctionSettings
+	Pool        Pool // ce urmează la licitație (pool.go)
+	Luck        Luck // abaterea aleatoare a rundei (luck.go)
 }
 
 // Rival este ce știm despre altă echipă.

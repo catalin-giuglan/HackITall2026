@@ -18,7 +18,8 @@ import (
 const (
 	requestTimeout  = 3 * time.Second
 	decisionPeriod  = 200 * time.Millisecond // cât de des revedem licitația
-	bidPause        = 600 * time.Millisecond // peste pauza serverului dintre oferte
+	defaultCooldown = 500 * time.Millisecond // dacă serverul nu o spune
+	cooldownMargin  = 100 * time.Millisecond // peste pauza serverului dintre oferte
 	stuckQueueTicks = 3                      // după atât anulăm un contract rămas în coadă
 )
 
@@ -27,6 +28,10 @@ type Config struct {
 	PlayingTicks     int       // 0 = necunoscută
 	ContractDuration int       // durata cerută; scade singură dacă serverul o refuză
 	Log              io.Writer // CSV pe tick și avanpost; poate fi nil
+
+	Variation  float64 // variația aleatoare din licitație (luck.go); 0 = fără
+	Seed       uint64  // sămânța ei
+	IgnorePool bool    // nu compara avanpostul cu cele rămase (pool.go)
 }
 
 // Runner joacă un meci.
@@ -45,12 +50,18 @@ type Runner struct {
 	clockOffset time.Duration // ceasul nostru minus al serverului, plus întârzierea
 	haveOffset  bool
 	lastBid     time.Time
+	rounds      int  // câte runde am văzut deschise
+	luck        Luck // abaterea rundei curente
+	// blind: am pierdut runde (pornire sau reconectare în plină licitație), deci
+	// nu știm câte au rămas nevândute și marja de siguranță e prea optimistă.
+	blind bool
 
 	// Tranzacționare.
-	stores  map[int64]*storeMemory
-	pending []pendingContract // trimise, încă nevăzute în instantaneu
-	queue   QueuePremiums     // unde trebuie să oferim peste prețul de listă
-	csv     *csv.Writer
+	marketTick int64 // tick-ul pentru care am primit stocul
+	stores     map[int64]*storeMemory
+	pending    []pendingContract // trimise, încă nevăzute în instantaneu
+	queue      QueuePremiums     // unde trebuie să oferim peste prețul de listă
+	csv        *csv.Writer
 }
 
 // storeMemory este ce ținem minte despre un avanpost între tick-uri.
@@ -81,7 +92,8 @@ func (r *Runner) Run(ctx context.Context) error {
 		return err
 	}
 	r.loaded = false // o recitim la primul eveniment al jocului
-	r.decidedTick = -1
+	r.blind = r.World.Map.Phase == "AUCTION"
+	r.decidedTick, r.marketTick = -1, -1
 	r.maxDuration = max(r.Config.ContractDuration, minContractTicks)
 	r.stores = make(map[int64]*storeMemory)
 	if r.Config.Log != nil {
@@ -131,9 +143,12 @@ func (r *Runner) handle(ctx context.Context, ev client.Event) bool {
 			slog.Info("meci încheiat", "cash", r.World.Cash)
 			return true
 		}
+	case ev.Market != nil:
+		r.marketTick = r.World.Tick
 	case ev.Contracts != nil:
-		// "contracts" e ultimul eveniment din tick: acum avem toată imaginea.
-		if r.World.Phase == "PLAYING" && r.World.Tick != r.decidedTick {
+		// "contracts" e ultimul eveniment din tick. Serverul trimite însă unul și
+		// după o anulare, oricând; de aceea așteptăm întâi stocul tick-ului.
+		if r.World.Phase == "PLAYING" && r.World.Tick != r.decidedTick && r.marketTick == r.World.Tick {
 			r.decidedTick = r.World.Tick
 			r.onPlayingTick(ctx)
 		}
@@ -165,21 +180,46 @@ func (r *Runner) onAuctionEvent(ctx context.Context, a client.AuctionEvent) {
 	if a.RoundId == r.seenRound {
 		return
 	}
-	r.seenRound = a.RoundId
-
-	// Termenul e dat în ceasul serverului: runda s-a deschis la termen − durată.
-	duration := time.Duration(r.World.Map.Settings.RoundDurationSeconds) * time.Second
-	if duration > 0 && a.CurrentHighBid == 0 {
-		offset := time.Since(time.UnixMilli(a.EndsAtEpochMs).Add(-duration))
-		if !r.haveOffset || offset < r.clockOffset {
-			r.clockOffset, r.haveOffset = offset, true
-		}
+	// Rundele se deschid în ordinea numerelor: un salt înseamnă runde pierdute.
+	if r.seenRound != 0 && a.RoundId > r.seenRound+1 {
+		r.blind = true
 	}
+	r.seenRound = a.RoundId
+	r.rounds++
+	r.luck = DrawLuck(r.Config.Seed, r.rounds, r.Config.Variation)
+	r.calibrate(a)
+	// Un eveniment de închidere pierdut ne-ar lăsa cu proprietari vechi.
+	r.syncOwners(ctx)
 	r.refreshMoney(ctx)
 
 	in := r.auctionInput(a)
 	slog.Info("runda deschisă", "avanpost", a.StoreName, "calitate", math.Round(in.Estimate.Quality*100)/100,
-		"limita", BidLimit(in), "marja", in.Margin, "obligatoriu", in.MustBid, "avem", in.MyStores)
+		"limita", BidLimit(in), "marja", in.Margin, "obligatoriu", in.MustBid, "avem", in.MyStores,
+		"mai_bune", in.Pool.Better, "ramase", in.Pool.Remaining, "runde_pierdute", r.blind)
+}
+
+// calibrate estimează diferența dintre ceasul nostru și al serverului. Termenul
+// e dat în ceasul serverului: runda s-a deschis la termen − durată. Orice
+// observație dă o margine de sus, deci păstrăm minimul. Doar prima rundă văzută
+// cu oferte e sărită: probabil am intrat la mijlocul ei.
+func (r *Runner) calibrate(a client.AuctionEvent) {
+	duration := time.Duration(r.World.Map.Settings.RoundDurationSeconds) * time.Second
+	if duration <= 0 || (r.rounds <= 1 && a.CurrentHighBid != 0) {
+		return
+	}
+	offset := time.Since(time.UnixMilli(a.EndsAtEpochMs).Add(-duration))
+	if !r.haveOffset || offset < r.clockOffset {
+		r.clockOffset, r.haveOffset = offset, true
+	}
+}
+
+// bidPause este cât așteptăm între două încercări de ofertă.
+func bidPause(settings AuctionSettings) time.Duration {
+	cooldown := time.Duration(settings.BidCooldownMs) * time.Millisecond
+	if cooldown <= 0 {
+		cooldown = defaultCooldown
+	}
+	return cooldown + cooldownMargin
 }
 
 func (r *Runner) auctionInput(a client.AuctionEvent) AuctionInput {
@@ -189,9 +229,17 @@ func (r *Runner) auctionInput(a client.AuctionEvent) AuctionInput {
 	if ticks <= 0 {
 		ticks = 600
 	}
+	params := ValuationParams{ContractDuration: r.maxDuration, PlayingTicks: ticks}
+	estimate := EstimateOutpost(m, a.StoreName, params)
+	var pool Pool
+	if !r.Config.IgnorePool {
+		pool = RemainingPool(m, estimate, params)
+	}
 	return AuctionInput{
 		Round:       a,
-		Estimate:    EstimateOutpost(m, a.StoreName, ValuationParams{ContractDuration: r.maxDuration, PlayingTicks: ticks}),
+		Estimate:    estimate,
+		Pool:        pool,
+		Luck:        r.luck,
 		TimeLeft:    time.Until(time.UnixMilli(a.EndsAtEpochMs).Add(r.clockOffset)),
 		MyName:      r.World.MyName,
 		Cash:        r.World.Cash,
@@ -199,7 +247,7 @@ func (r *Runner) auctionInput(a client.AuctionEvent) AuctionInput {
 		RoundsLeft:  r.World.roundsLeft(a.StoreName),
 		TotalStores: len(m.Outposts),
 		Margin:      SafetyMargin(m, a.StoreName, mine),
-		MustBid:     MustBid(m, a.StoreName, mine),
+		MustBid:     MustBid(m, a.StoreName, mine) || (r.blind && mine == 0),
 		Rivals:      r.World.rivals(),
 		Settings:    m.Settings,
 	}
@@ -208,21 +256,27 @@ func (r *Runner) auctionInput(a client.AuctionEvent) AuctionInput {
 // onAuction rulează cât timp o rundă este deschisă.
 func (r *Runner) onAuction(ctx context.Context) {
 	round := r.World.Round
-	if round == nil || r.World.Phase != "AUCTION" || time.Since(r.lastBid) < bidPause {
+	if round == nil || r.World.Phase != "AUCTION" || time.Since(r.lastBid) < bidPause(r.World.Map.Settings) {
 		return
 	}
-	amount, ok := DecideBid(r.auctionInput(*round))
+	in := r.auctionInput(*round)
+	amount, ok := DecideBid(in)
 	if !ok {
 		return
 	}
 	r.lastBid = time.Now()
 	c, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	if err := r.Client.PlaceBid(c, round.RoundId, amount); err != nil {
-		slog.Warn("ofertă respinsă", "avanpost", round.StoreName, "suma", amount, "err", err)
+	err := r.Client.PlaceBid(c, round.RoundId, amount)
+	// Cât durează dus-întors și cât mai era la trimitere: pe rețeaua de la
+	// concurs arată cât de târziu putem licita.
+	took, left := time.Since(r.lastBid).Milliseconds(), in.TimeLeft.Milliseconds()
+	if err != nil {
+		slog.Warn("ofertă respinsă", "avanpost", round.StoreName, "suma", amount,
+			"dus_intors_ms", took, "ramas_ms", left, "err", err)
 		return
 	}
-	slog.Info("ofertă", "avanpost", round.StoreName, "suma", amount)
+	slog.Info("ofertă", "avanpost", round.StoreName, "suma", amount, "dus_intors_ms", took, "ramas_ms", left)
 	// Până vine evenimentul, ținem minte că noi conducem.
 	round.CurrentHighBid, round.CurrentLeader = amount, r.World.MyName
 }
