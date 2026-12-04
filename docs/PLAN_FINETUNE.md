@@ -124,7 +124,7 @@ Doar după restul: `priorZonesPerStore`, `capacityFactorMin/Max`. Comparăm `M` 
 | Sâmbătă seara | înghețăm codul; 3 meciuri de verificare la scară mare; grafice pentru pitch |
 | Duminică dimineață | doar comenzi și verificări, fără cod nou |
 
-## 6. Lista pentru duminică
+## 6. Lista pentru duminică   
 
 1. `go build` făcut dinainte, rulăm executabilul.
 2. Adresa și cheia primite, verificate cu `--inspect`.
