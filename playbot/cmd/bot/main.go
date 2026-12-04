@@ -27,7 +27,7 @@ func main() {
 	maxStores    := flag.Int("max-stores",           2,                    "Stop bidding after winning this many stores")
 	priceMargin  := flag.Float64("price-margin",   1.2,                   "Price markup over supplier cost (e.g. 1.2 = +20%)")
 	contractQty  := flag.Int("contract-qty",        10,                    "Units per tick per supplier contract")
-	contractDur  := flag.Int("contract-dur",          5,                   "Duration in ticks per supplier contract")
+	contractDur  := flag.Int("contract-dur",         20,                   "Duration in ticks per supplier contract")
 	maxContracts := flag.Int("max-contracts",         7,                   "Max suppliers per store, one contract with each")
 	logLevel     := flag.String("log-level",        "info",                "Log level: debug, info, or error")
 

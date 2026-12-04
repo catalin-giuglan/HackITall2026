@@ -16,7 +16,7 @@ The example uses the seeded local Team Alpha key and `http://localhost:8080`. Fo
 
 The bot exits when the game finishes. Press **Ctrl+C** to stop it early. To run several instances, use a separate terminal and team key for each.
 
-The bot requests contracts of 5 ticks by default, matching the limit of the local practice preset. Use `--contract-dur` to set the duration for a game with different settings.
+The bot requests contracts of 20 ticks by default. For the local practice preset of 50 ticks, pass `--contract-dur 5` to match the server limit.
 
 Add `--log-level debug` for detailed logs. Adjust bidding with `--bid-multiplier` (default `0.3`, the most the bot offers as a fraction of its balance) and `--max-stores` (default `2`), pricing with `--price-margin` (default `1.2`, applied to the most expensive supplier of the product), and supply with `--max-contracts` (default `7`, the number of different suppliers per store) and `--contract-qty` (units per tick from each supplier). Show all options with:
 
