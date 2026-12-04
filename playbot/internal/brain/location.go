@@ -9,7 +9,8 @@ import (
 
 // Ce știm despre locații. Parte comună.
 //
-// Apartenența avanposturilor la zone poate veni din trei locuri:
+// Apartenența avanposturilor la zone poate veni din patru locuri:
+//   - GET /game/state (zones[].storeIds), înainte de licitație, pentru toate;
 //   - GET /game/map, înainte de licitație (doar pentru hărți cu geometrie);
 //   - evenimentul auction, pentru avanpostul scos la licitație;
 //   - evenimentul zone-stats, pentru toate, dar abia în PLAYING.
@@ -46,17 +47,24 @@ func NewMapModel(state *client.GameStateInfo, suppliers []client.Supplier) *MapM
 		Settings:   state.AuctionSettings,
 		Teams:      len(state.TeamDisplayNames),
 	}
-	for _, z := range state.Zones {
-		m.Population[z.Name] = z.Population
-	}
 	// În LOBBY și FINISHED proprietarii pot fi rămași de la meciul anterior.
 	running := state.Phase == "AUCTION" || state.Phase == "PLAYING"
+	byID := make(map[int64]*Outpost, len(state.Stores))
 	for _, s := range state.Stores {
 		o := &Outpost{ID: s.Id, Name: s.Name}
 		if running && s.Owner != "" {
 			o.Owner, o.Auctioned = s.Owner, true
 		}
 		m.Outposts[s.Name] = o
+		byID[s.Id] = o
+	}
+	for _, z := range state.Zones {
+		m.Population[z.Name] = z.Population
+		for _, id := range z.StoreIds {
+			if o := byID[id]; o != nil {
+				o.Zones = append(o.Zones, z.Name)
+			}
+		}
 	}
 	return m
 }

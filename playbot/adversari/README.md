@@ -46,6 +46,21 @@ cd C:\Users\Catalin\Desktop\SpiceRush\playbot; $env:Path += ';C:\Program Files\G
 
 Procesul se închide singur la finalul meciului. Același profil poate fi pornit de mai multe ori, cu chei diferite.
 
+## Meci la scara concursului (20 de echipe, 40 de avanposturi)
+
+O singură comandă face harta, echipele și jocul, apoi pornește 19 adversari (profilurile de mai sus, pe rând):
+
+```powershell
+cd C:\Users\Catalin\Desktop\SpiceRush\playbot; $env:Path += ';C:\Program Files\Go\bin'; go run ./adversari --server http://localhost:8081 --echipe 20
+```
+
+După ce scrie că așteaptă `Team Alpha`, pornim botul nostru în alt terminal (comanda de mai sus). Licitația pornește singură.
+
+- Pe server nu trebuie să ruleze alt meci. Un joc rămas în lobby de la o rulare oprită este anulat automat.
+- Implicit: 300 de tick-uri a 500 ms și runde de 5 secunde, cam 6 minute. Se schimbă cu `--ticks`, `--tick-ms`, `--runda`, `--bani`, `--avanposturi`.
+- La final, clasamentul se vede în admin, la rezultate.
+- Harta este inventată după proporțiile celei locale. Adversarii se înghesuie la cel mai ieftin foraj și rămân fără marfă, deci scorul nostru contra lor iese mult mai bun decât ar ieși contra unor echipe reale.
+
 ## Cum schimbăm sau adăugăm un adversar
 
 Fiecare profil e un fișier în `profiles/`. Modificăm valorile și rulăm din nou cu `go run`. Pentru unul nou, copiem un fișier și îl dăm ca nume (`--bot numele=cheie`) sau ca drum (`--bot ./altul.json=cheie`).

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/hackathon/playbot/internal/client"
@@ -96,6 +97,32 @@ func TestNoGeometryJudgesFirstRounds(t *testing.T) {
 	near(t, "M Duneshade", poor.MaxDemand, 95, 3)
 	if poor.Quality >= 0.7 {
 		t.Errorf("Duneshade ar trebui să fie slab, calitate %.2f", poor.Quality)
+	}
+}
+
+// Cu zones[].storeIds din GET /game/state estimările trebuie să fie, înainte de
+// prima rundă, aceleași ca atunci când avem geometria completă.
+func TestZoneStoreIdsGiveFullMembership(t *testing.T) {
+	var state client.GameStateInfo
+	raw := `{"phase":"AUCTION","auctionSettings":{"maxStoresPerTeam":2},
+		"teamDisplayNames":{"A":"","B":""},
+		"stores":[{"id":7,"name":"Unu"},{"id":9,"name":"Doi"}],
+		"zones":[{"id":1,"name":"Nord","population":400,"storeIds":[7,9]},
+		         {"id":2,"name":"Sud","population":200,"storeIds":[9,99]}]}`
+	if err := json.Unmarshal([]byte(raw), &state); err != nil {
+		t.Fatal(err)
+	}
+	m := NewMapModel(&state, []client.Supplier{{PricePerUnit: 18}})
+	if !m.MembershipComplete() {
+		t.Fatal("zonele ar trebui să fie cunoscute pentru toate avanposturile")
+	}
+	for name, want := range map[string][]string{"Unu": {"Nord"}, "Doi": {"Nord", "Sud"}} {
+		if got := m.Outposts[name].Zones; !slices.Equal(got, want) {
+			t.Errorf("%s: zone %v, așteptat %v", name, got, want)
+		}
+	}
+	if e := EstimateOutpost(m, "Doi", crowded); e.Level != LevelZones {
+		t.Errorf("nivel %v", e.Level)
 	}
 }
 
