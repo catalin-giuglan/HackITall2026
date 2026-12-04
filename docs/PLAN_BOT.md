@@ -25,7 +25,7 @@ Pentru bot: `playbot/internal/client/` (API + SSE), `playbot/internal/game/state
 
 ## 3. Slăbiciuni ale botului de referință
 
-1. `--contract-dur` implicit e 20, dar în jocul local de 50 de tick-uri maximul e 5. Contractele sunt respinse. Rulează cu `--contract-dur 5`.
+1. În jocul local de 50 de tick-uri, serverul acceptă contracte de cel mult 5 tick-uri. Botul folosește implicit 5. Pentru alte setări de joc, ajustează `--contract-dur` în funcție de limita serverului.
 2. Dacă e depășit la prima licitație, nu mai licitează deloc (`pendingBids` rămâne 1) și rămâne fără avanpost.
 3. Aprovizionează doar primul avanpost, cu un singur contract.
 4. Prețul implicit (1,2 × cost) e mult sub optim, iar 10 unități/tick sunt prea puține.
