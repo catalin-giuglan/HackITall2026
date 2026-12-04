@@ -63,7 +63,7 @@ Pentru meciuri repetate e nevoie de un script (pornește jocul, boții, adună r
 | Meci la scara concursului | hartă cu 40 de avanposturi, 20 de echipe | meci complet, fără `WARN`, avem cel puțin un avanpost |
 | Întârziere de rețea | botul rulat de pe alt calculator, prin Wi-Fi sau hotspot | nicio ofertă respinsă cu `ROUND_EXPIRED` |
 | Răspunsul `429` | acum nu ținem cont de `Retry-After`; manualul cere | botul așteaptă cât spune serverul |
-| Repornire în licitație | oprim și pornim botul în timpul licitației | continuă să liciteze; știm că marja e supraestimată |
+| Repornire în licitație | oprim și pornim botul în timpul licitației | verificat local: vede că a pierdut runde și, fără avanpost, oferă minimul unde nu oferă nimeni |
 | Mai multe mărfuri | hartă cu două categorii | prețuri puse pe toate, cumpără doar una |
 
 ## 4. Reglaj pe fiecare om

@@ -35,7 +35,8 @@ type MapModel struct {
 	Outposts   map[string]*Outpost
 	Suppliers  []client.Supplier
 	Settings   client.AuctionSettings
-	Teams      int // echipe din joc
+	Teams      int    // echipe din joc
+	Phase      string // faza în care era jocul când am citit harta
 }
 
 // NewMapModel construiește harta din GET /game/state și GET /suppliers.
@@ -46,6 +47,7 @@ func NewMapModel(state *client.GameStateInfo, suppliers []client.Supplier) *MapM
 		Suppliers:  suppliers,
 		Settings:   state.AuctionSettings,
 		Teams:      len(state.TeamDisplayNames),
+		Phase:      state.Phase,
 	}
 	// În LOBBY și FINISHED proprietarii pot fi rămași de la meciul anterior.
 	running := state.Phase == "AUCTION" || state.Phase == "PLAYING"

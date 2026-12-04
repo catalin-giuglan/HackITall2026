@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync/atomic"
+	"time"
 )
 
 // Client sends REST requests to the game server on behalf of one team.
@@ -15,6 +17,9 @@ type Client struct {
 	baseURL string
 	apiKey  string
 	http    *http.Client // reuse one HTTP client for connection pooling
+
+	idleTimeout time.Duration // silence after which the stream reconnects; 0 = default
+	dropped     atomic.Int64  // stream events discarded because the reader was behind
 }
 
 // New creates a Client for the given server URL and team API key.
