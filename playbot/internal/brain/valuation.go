@@ -9,8 +9,9 @@ import (
 // Estimarea profitului unui avanpost, înainte să îl cumpărăm. Parte comună;
 // DecideBid va folosi rezultatul. Aici nu se ia nicio decizie de licitație.
 //
-// Cazul pentru care e gândită: serverul nu dă geometria hărții (data: null), deci
-// zonele unui avanpost se află abia când acesta e scos la licitație.
+// În mod normal zonele tuturor avanposturilor vin din GET /game/state. Dacă
+// lipsesc (server mai vechi, fără geometrie), zonele unui avanpost se află abia
+// când acesta e scos la licitație.
 //
 // Ipoteze: reputații egale, o singură marfă, cumpărată toată de la cel mai
 // ieftin foraj, fără pauze de aprovizionare.

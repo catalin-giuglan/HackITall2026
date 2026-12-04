@@ -31,7 +31,17 @@ func main() {
 	inspect := flag.Bool("inspect", false, "doar afișează evaluarea avanposturilor")
 	logFile := flag.String("log-file", "", "CSV cu o linie pe tick și avanpost")
 	mapFile := flag.String("map-file", "", "stores-geo.json, doar pentru comparații locale")
+	variation := flag.Float64("variatie", 0.15, "variația aleatoare a ofertelor (0 = deloc, maxim 0.5)")
+	seed := flag.Uint64("seed", 0, "sămânța variației; 0 = alta la fiecare pornire")
+	noPool := flag.Bool("fara-comparatie", false, "nu compara avanpostul cu cele rămase de licitat")
 	flag.Parse()
+	if *variation < 0 || *variation > 0.5 {
+		slog.Error("--variatie trebuie să fie între 0 și 0.5")
+		os.Exit(1)
+	}
+	if *seed == 0 {
+		*seed = uint64(time.Now().UnixNano())%1_000_000 + 1
+	}
 
 	if *apiKey == "" {
 		slog.Error("--api-key este obligatoriu")
@@ -40,7 +50,9 @@ func main() {
 
 	c := client.New(*server, *apiKey)
 	if !*watch && !*inspect {
-		play(c, brain.Config{PlayingTicks: *ticks, ContractDuration: *duration}, *logFile)
+		slog.Info("licitație", "variatie", *variation, "seed", *seed, "comparam_cu_ramasele", !*noPool)
+		play(c, brain.Config{PlayingTicks: *ticks, ContractDuration: *duration,
+			Variation: *variation, Seed: *seed, IgnorePool: *noPool}, *logFile)
 		return
 	}
 	loadCtx, cancelLoad := context.WithTimeout(context.Background(), 30*time.Second)

@@ -119,14 +119,62 @@ type TeamInfo struct {
 
 // GameStateInfo is the subset of GET /game/state the bot cares about.
 type GameStateInfo struct {
-	Phase  string           `json:"phase"`
-	Tick   int64            `json:"tick"`
-	Stores []StoreOwnership `json:"stores"`
+	Phase            string            `json:"phase"`
+	Tick             int64             `json:"tick"`
+	AuctionSettings  AuctionSettings   `json:"auctionSettings"`
+	TeamDisplayNames map[string]string `json:"teamDisplayNames"`
+	Stores           []PublicStore     `json:"stores"`
+	Zones            []ZoneInfo        `json:"zones"`
 }
 
-// StoreOwnership reports the assigned owner, using the stable team name.
-type StoreOwnership struct {
-	Owner string `json:"owner"`
+// AuctionSettings are the effective auction rules of the current game.
+type AuctionSettings struct {
+	StartingBalance      int64 `json:"startingBalance"`
+	RoundDurationSeconds int   `json:"roundDurationSeconds"`
+	PollIntervalMs       int64 `json:"pollIntervalMs"`
+	BidCooldownMs        int64 `json:"bidCooldownMs"`
+	MaxStoresPerTeam     int   `json:"maxStoresPerTeam"`
+	MinBid               int64 `json:"minBid"`
+	MaxBid               int64 `json:"maxBid"`
+}
+
+// PublicStore is one store as listed by GET /game/state.
+type PublicStore struct {
+	Id     int64   `json:"id"`
+	Name   string  `json:"name"`
+	Rating float64 `json:"rating"`
+	Owner  string  `json:"owner"` // empty if unowned
+}
+
+// ZoneInfo is one zone as listed by GET /game/state.
+type ZoneInfo struct {
+	Id         int64  `json:"id"`
+	Name       string `json:"name"`
+	Population int    `json:"population"`
+	// StoreIds are the stores serving this zone; they match stores[].id.
+	// Empty on servers that do not send the field.
+	StoreIds []int64 `json:"storeIds"`
+}
+
+// StoreDetail is the public part of GET /stores/{id}.
+type StoreDetail struct {
+	Id            int64  `json:"id"`
+	Name          string `json:"name"`
+	ShelfCapacity int    `json:"shelfCapacity"`
+}
+
+// MapInfo is returned by GET /game/map. Data is null for maps without geometry.
+type MapInfo struct {
+	Data *struct {
+		Stores []GeoStore `json:"stores"`
+	} `json:"data"`
+}
+
+// GeoStore is one store of the map geometry, including the zones it serves.
+type GeoStore struct {
+	Name          string   `json:"name"`
+	ShelfCapacity int      `json:"shelfCapacity"`
+	Zones         []string `json:"zones"`
 }
 
 // BidRequest is the body for POST /auction/bid.
