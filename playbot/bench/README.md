@@ -29,6 +29,63 @@ Toate comenzile se dau din `playbot`.
 
 `curent` este codul din directorul de lucru. O opțiune a botului se compară fără cod nou: `"curent,curent:--fara-comparatie"`. Se pot da oricâte variante; prima este referința. `go run ./bench list` arată versiunile păstrate.
 
+## Reglaje de licitație fără cod nou
+
+`cmd/mybot` primește `--param nume=valoare`, de câte ori e nevoie. Fără el, botul decide ca `bot-v1`. Numele și implicitele sunt în `internal/brain/auction.go`; `qualityExponent` peste 1 face limita să crească mai repede cu calitatea (avanpostul mediu rămâne la fel).
+
+```powershell
+go run ./bench run --profil standard --variante "v1,curent:--param firstMinQuality=1.0" --paralel 2
+```
+
+Două medii: implicit sunt 5 boți din fiecare variantă și 10 adversari de test; cu `--copii 10` toate cele 20 de echipe sunt boți de-ai noștri. Adversarii de test nu se uită la calitate, deci o idee de licitație trebuie să țină în ambele.
+
+## Un singur candidat în mai multe medii (`--mediu`)
+
+Întrebarea: jucând singuri, ca la concurs, suntem buni contra unor rivali foarte diferiți? Fiecare variantă joacă singură, pe același loc, cu aceeași hartă și aceiași rivali. Prima variantă este reperul.
+
+| mediu | cei 19 rivali |
+|---|---|
+| `slab` | adversarii de test |
+| `v1` | 19 boți `v1` |
+| `amestec` | câte 2: vânător de top, agresiv, pretențios, zgârcit, grăbit după al doilea, `v1`; plus 7 adversari de test |
+| `necunoscut` | câte 3: lunetist cu judecată, totul dintr-odată, pași mici, al doilea scump; plus 7 adversari de test; hărțile 101–103 |
+
+`toate` înseamnă `slab,v1,amestec`. `necunoscut` e ținut deoparte: îl rulăm doar la final, pe varianta aleasă, și nu reglăm nimic după el. Stilurile sunt în `field.go`.
+
+O singură dată, pe fiecare calculator:
+
+```powershell
+go run ./bench snapshot rivali --micro=false
+```
+
+`rivali` este botul cu `--param`, de la care pornesc stilurile (și `v1` trebuie să existe). Păstrat, nu se mai schimbă când schimbăm codul candidatului.
+
+```powershell
+go run ./bench run --profil standard --mediu toate --meciuri 8 --variante "v1,curent:--param firstMinQuality=1.0"
+```
+
+Durează cam 4 minute pe meci: 3 medii × 2 variante × 8 meciuri înseamnă peste 3 ore, de două ori mai puțin cu `--paralel 2` dacă ajunge memoria. Fiecare mediu are raportul lui; la final se scrie `results/<data>-medii.md`, cu un verdict peste medii: **DE PĂSTRAT** (mai bună în majoritatea), **DE RESPINS** (mai slabă în vreunul) sau **NECLAR**. Un singur rezultat pe meci e zgomotos: „NECLAR” cere mai multe meciuri, nu înseamnă că variantele sunt egale.
+
+## Urmărim un meci în direct
+
+Varianta reglată joacă drept `Team Alpha`, `v1` drept `Adversar 01`, restul sunt adversari de test. Serverul trebuie pornit (aici pe portul 8081). Comenzile se dau în ordine, în trei terminale, din `playbot`:
+
+1. Adversarii (pregătesc meciul și scriu cheia pentru `v1`):
+   ```powershell
+   go run ./adversari --server http://localhost:8081 --echipe 20 --rezervate 1 --chei bench/.cache/chei.txt
+   ```
+2. După „aștept echipele”, deschideți `http://localhost:8081/player/index.html` și conectați-vă cu cheia de spectator (`spectator00000000000000000000000`). Nu folosiți cheia unui bot: i-ați închide fluxul de evenimente.
+3. Varianta reglată:
+   ```powershell
+   go run ./cmd/mybot --server http://localhost:8081 --api-key alpha-key-0000000100000000000000 --playing-ticks 300 --param firstMinQuality=1.0
+   ```
+4. `v1` (licitația pornește după ce se conectează):
+   ```powershell
+   .\bench\baselines\v1\mybot.exe --server http://localhost:8081 --api-key ((Get-Content bench\.cache\chei.txt -First 1) -split ' ')[0] --playing-ticks 300
+   ```
+
+Durează cam 6 minute. În consolă se văd rundele de licitație, harta cu proprietarii și clasamentul; în terminalul fiecărui bot, calitatea estimată, limita și ofertele lui. Un singur meci nu spune care variantă e mai bună; pentru asta e benchmarkul.
+
 ## Profile
 
 | profil | echipe / avanposturi | tick-uri, runda | meciuri | hărți | ce mai face |

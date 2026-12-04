@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -218,6 +219,14 @@ func loadVariant(ctx context.Context, dir, spec, bin string, number int, built m
 	help, _ := output(ctx, dir, v.binary, "-h")
 	if !strings.Contains(help, "-metrics") {
 		return v, fmt.Errorf("versiunea %q nu știe --metrics", name)
+	}
+	// O opțiune greșită ar opri botul abia în meci, iar meciul ar aștepta degeaba.
+	if len(v.Args) > 0 {
+		out, err := output(ctx, dir, v.binary, append(slices.Clone(v.Args), "-h")...)
+		if err != nil {
+			first, _, _ := strings.Cut(out, "\n")
+			return v, fmt.Errorf("varianta %q: opțiuni greșite: %s", spec, strings.TrimSpace(first))
+		}
 	}
 	return v, nil
 }

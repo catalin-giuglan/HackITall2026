@@ -1,16 +1,21 @@
 package brain
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 // Omul 3. Vezi PLAN_MODULE.md, secțiunea 5.
 
-// Valori de reglat prin meciuri de probă.
-const (
+// Valori de reglat prin meciuri de probă. Sunt variabile doar ca să le putem
+// încerca cu --param (params.go); în timpul meciului nu se schimbă.
+var (
 	bidWindow         = 2 * time.Second // oferim doar aproape de final
 	firstFraction     = 0.30            // din cash, pentru primul avanpost mediu
 	secondFraction    = 0.25            // din cash rămas, pentru al doilea
 	desperateFraction = 0.60            // fără avanpost și fără marjă
 	maxQuality        = 2.0             // peste atât nu mai creștem limita
+	qualityExponent   = 1.0             // peste 1: limita crește mai repede cu calitatea
 	firstMinQuality   = 0.7             // sub atât nu merită primul loc
 	secondMinQuality  = 0.9             // sub atât nu merită al doilea
 	openingShare      = 0.5             // prima noastră ofertă, din limită
@@ -54,7 +59,7 @@ func BidLimit(in AuctionInput) int64 {
 		reserve = in.Cash / 4
 	}
 	reserve = min(reserve, in.Cash/2)
-	limit := int64(float64(in.Cash) * fraction * quality)
+	limit := int64(float64(in.Cash) * fraction * math.Pow(quality, qualityExponent))
 	return max(0, min(limit, in.Cash-reserve))
 }
 

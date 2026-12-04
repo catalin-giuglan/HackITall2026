@@ -17,6 +17,8 @@ import (
 
 type runOptions struct {
 	serverJar, java, maven, thresholds, note string
+	fields                                   []string // --mediu
+	mapsGiven                                bool     // --harti dat explicit
 }
 
 // Environment descrie mașina și serverul pe care s-a jucat.
@@ -36,7 +38,8 @@ type Run struct {
 	Config      Config      `json:"config"`
 	Environment Environment `json:"environment"`
 	Variants    []Variant   `json:"variants"`
-	Tests       string      `json:"tests,omitempty"` // "trecute" sau "picate"
+	Rivals      []Variant   `json:"rivalVersions,omitempty"` // fiecare stil o singură dată
+	Tests       string      `json:"tests,omitempty"`         // "trecute" sau "picate"
 	Matches     []Match     `json:"matches"`
 }
 
@@ -48,19 +51,22 @@ func scenario(c Config, serverHash string) string {
 	return hex.EncodeToString(sum[:])[:8]
 }
 
-func run(ctx context.Context, dir string, c Config, specs []string, o runOptions) error {
+func run(ctx context.Context, dir string, c Config, specs []string, o runOptions) (summary Summary, err error) {
 	limits, err := loadThresholds(o.thresholds)
 	if err != nil {
-		return err
+		return summary, err
 	}
 	r := &Run{Started: time.Now().Truncate(time.Second), Note: o.note, Config: c,
 		Command:     "go run ./bench run " + strings.Join(quoted(os.Args[2:]), " "),
 		Environment: Environment{System: runtime.GOOS + "/" + runtime.GOARCH, CPUs: runtime.NumCPU()}}
 	r.Name = r.Started.Format("20060102-150405") + "-" + c.Profile
+	if c.Field != "" {
+		r.Name += "-" + c.Field
+	}
 	out := filepath.Join(dir, "bench", "results", r.Name)
 	bin := filepath.Join(out, "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
-		return err
+		return summary, err
 	}
 
 	var tools runtimeTools
@@ -68,37 +74,50 @@ func run(ctx context.Context, dir string, c Config, specs []string, o runOptions
 	if o.java != "" {
 		tools.java, javaVersion = o.java, "dat cu --java"
 	} else if tools.java, javaVersion, err = findJava(ctx); err != nil {
-		return err
+		return summary, err
 	}
 	r.Environment.Java = javaVersion
 	cache := filepath.Join(dir, "bench", ".cache")
 	if err := os.MkdirAll(cache, 0o755); err != nil {
-		return err
+		return summary, err
 	}
 	if o.serverJar != "" {
 		if tools.jar, err = filepath.Abs(o.serverJar); err != nil {
-			return err
+			return summary, err
 		}
 		sum, err := fileSHA256(tools.jar)
 		if err != nil {
-			return err
+			return summary, err
 		}
 		r.Environment.ServerHash = sum[:12]
 	} else if tools.jar, r.Environment.ServerHash, err = serverJar(ctx, dir, tools.java, o.maven); err != nil {
-		return err
+		return summary, err
 	}
 
 	built := make(map[string]Version)
 	for i, spec := range specs {
 		v, err := loadVariant(ctx, dir, spec, bin, i, built)
 		if err != nil {
-			return err
+			return summary, err
 		}
 		r.Variants = append(r.Variants, v)
 	}
+	// Rivalii din --mediu: un binar pentru fiecare stil, apoi unul pe loc.
+	loaded := make(map[string]Variant)
+	for _, spec := range c.Rivals {
+		v, ok := loaded[spec]
+		if !ok {
+			if v, err = loadVariant(ctx, dir, spec, bin, 100+len(loaded), built); err != nil {
+				return summary, fmt.Errorf("rival %q: %w (versiunile de bază: go run ./bench snapshot v1 și snapshot rivali)", spec, err)
+			}
+			loaded[spec] = v
+			r.Rivals = append(r.Rivals, v)
+		}
+		tools.rivals = append(tools.rivals, v)
+	}
 	tools.adversaries = filepath.Join(bin, exe("adversari"))
 	if err := goBuild(ctx, dir, tools.adversaries, "./adversari"); err != nil {
-		return err
+		return summary, err
 	}
 
 	if c.Tests {
@@ -168,27 +187,27 @@ func run(ctx context.Context, dir string, c Config, specs []string, o runOptions
 	}
 	wait.Wait()
 	if err := writeJSON(filepath.Join(out, "run.json"), r); err != nil {
-		return err
+		return summary, err
 	}
 	os.RemoveAll(bin) // binarele se pot reface; amprentele rămân în run.json
 
-	summary, err := writeReport(out, r, limits)
+	summary, err = writeReport(out, r, limits)
 	if err != nil {
-		return err
+		return summary, err
 	}
 	if err := appendHistory(filepath.Join(dir, "bench", "results", "istoric.csv"), r, summary); err != nil {
-		return err
+		return summary, err
 	}
 	fmt.Printf("\n%s\nraport: %s\n", summary.Console(), filepath.Join(out, "RAPORT.md"))
 	if ctx.Err() != nil {
-		return fmt.Errorf("oprit înainte de final")
+		return summary, fmt.Errorf("oprit înainte de final")
 	}
 	for _, m := range r.Matches {
 		if m.Error == "" {
-			return nil
+			return summary, nil
 		}
 	}
-	return fmt.Errorf("niciun meci nu s-a terminat")
+	return summary, fmt.Errorf("niciun meci nu s-a terminat")
 }
 
 func quoted(args []string) []string {

@@ -43,6 +43,10 @@ type Config struct {
 	Parallel int           `json:"parallel"`
 	Tests    bool          `json:"tests"`
 	Micro    bool          `json:"micro"`
+
+	// Cu --mediu: un singur candidat contra acestor rivali, câte unul pe loc.
+	Field  string   `json:"field,omitempty"`
+	Rivals []string `json:"rivals,omitempty"`
 }
 
 // profileConfig întoarce valorile de pornire ale unui profil. Hărțile 0 și 1
@@ -85,6 +89,7 @@ func parseRun(args []string) (Config, []string, runOptions, error) {
 
 	f := flag.NewFlagSet("run", flag.ContinueOnError)
 	f.String("profil", name, "rapid, standard, extins sau validare")
+	fieldList := f.String("mediu", "", "un singur candidat contra unui câmp de rivali: slab, v1, amestec, necunoscut, mai multe cu virgulă sau toate")
 	variants := f.String("variante", "curent", "versiuni separate prin virgulă; prima e referința. nume sau \"nume:--opțiuni mybot\"")
 	f.StringVar(&c.Mode, "mod", c.Mode, "mixt (variantele joacă în același meci) sau separat (câte un bot pe meci)")
 	f.IntVar(&c.Teams, "echipe", c.Teams, "echipe în meci")
@@ -116,6 +121,12 @@ func parseRun(args []string) (Config, []string, runOptions, error) {
 	}
 	if f.NArg() > 0 {
 		return c, nil, o, fmt.Errorf("argumente în plus: %q (lista de variante se scrie fără spații sau între ghilimele)", f.Args())
+	}
+	if o.fields, err = parseFields(*fieldList); err != nil {
+		return c, nil, o, err
+	}
+	if len(o.fields) > 0 {
+		c.Mode, o.mapsGiven = "separat", *seeds != ""
 	}
 	if *seeds != "" {
 		c.MapSeeds = nil
@@ -215,7 +226,11 @@ func main() {
 			var specs []string
 			var o runOptions
 			if c, specs, o, err = parseRun(args); err == nil {
-				err = run(ctx, dir, c, specs, o)
+				if len(o.fields) > 0 {
+					err = runFields(ctx, dir, c, specs, o)
+				} else {
+					_, err = run(ctx, dir, c, specs, o)
+				}
 			}
 		case "report":
 			err = reportCommand(dir, args)

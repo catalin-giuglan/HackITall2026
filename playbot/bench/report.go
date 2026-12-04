@@ -181,6 +181,18 @@ func markdown(r *Run, s Summary) string {
 	}
 	p("- Scenariu `%s`: %d echipe, %d avanposturi, %d tick-uri × %d ms, runde de %d s, start %d, hărți %v, mod %s, variația adversarilor %g, sămânță %d.\n",
 		s.Scenario, c.Teams, c.Outposts, c.Ticks, c.TickMs, c.RoundSec, c.Money, c.MapSeeds, c.Mode, c.OpponentVariation, c.Seed)
+	if c.Field != "" {
+		p("- Mediul `%s`: un singur candidat, %d rivali din boți de-ai noștri și %d adversari de test.\n", c.Field, len(c.Rivals), c.Teams-1-len(c.Rivals))
+		for _, v := range r.Rivals {
+			n := 0
+			for _, spec := range c.Rivals {
+				if spec == v.Label {
+					n++
+				}
+			}
+			p("  - %d × `%s` (sha256 `%.12s`)\n", n, v.Label, v.Version.SHA256)
+		}
+	}
 	if c.Latency > 0 || c.CutSSE > 0 {
 		cuts := 0
 		for _, m := range r.Matches {

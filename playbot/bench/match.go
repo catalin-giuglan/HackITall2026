@@ -77,6 +77,7 @@ type Match struct {
 
 type runtimeTools struct {
 	java, jar, adversaries string
+	rivals                 []Variant // din --mediu, câte unul pe loc
 }
 
 // timeout este cât lăsăm un meci înainte să-l considerăm blocat.
@@ -149,11 +150,12 @@ func playMatch(ctx context.Context, tools runtimeTools, c Config, variants []Var
 
 	keyFile := filepath.Join(dir, "chei.tmp")
 	defer os.Remove(keyFile)
+	reserved := len(p.Slots) - 1 + len(tools.rivals)
 	args := []string{"--server", game.url, "--admin-secret", adminSecret,
 		"--echipe", strconv.Itoa(c.Teams), "--avanposturi", strconv.Itoa(c.Outposts),
 		"--ticks", strconv.Itoa(c.Ticks), "--tick-ms", strconv.Itoa(c.TickMs),
 		"--runda", strconv.Itoa(c.RoundSec), "--bani", strconv.Itoa(c.Money),
-		"--rezervate", strconv.Itoa(len(p.Slots) - 1), "--chei", keyFile,
+		"--rezervate", strconv.Itoa(reserved), "--chei", keyFile,
 		"--variatie", fmt.Sprint(c.OpponentVariation), "--seed", strconv.FormatUint(p.Seed, 10),
 		"--harta-seed", strconv.FormatUint(p.MapSeed, 10), "--populatie", strconv.Itoa(c.Population),
 		"--capacitate", fmt.Sprint(c.Capacity), "--fractie-contract", fmt.Sprint(c.ContractFraction)}
@@ -163,7 +165,7 @@ func playMatch(ctx context.Context, tools runtimeTools, c Config, variants []Var
 	}
 	defer opponents.kill()
 
-	keys, teams, err := waitKeys(ctx, opponents, keyFile, len(p.Slots)-1)
+	keys, teams, err := waitKeys(ctx, opponents, keyFile, reserved)
 	if err != nil {
 		return fail(err)
 	}
@@ -188,6 +190,25 @@ func playMatch(ctx context.Context, tools runtimeTools, c Config, variants []Var
 		bots = append(bots, b)
 	}
 
+	// Rivalii din mediu: aceleași opțiuni de meci, dar direct la server și fără
+	// măsurători; scorul lor nu intră în rezultate.
+	var rivals []*process
+	defer func() {
+		for _, r := range rivals {
+			r.kill()
+		}
+	}()
+	for i, v := range tools.rivals {
+		rivalArgs := []string{"--server", game.url, "--api-key", keys[len(p.Slots)+i],
+			"--playing-ticks", strconv.Itoa(c.Ticks), "--contract-dur", strconv.Itoa(duration),
+			"--seed", strconv.FormatUint(p.Seed*100+uint64(len(p.Slots)+i)+1, 10)}
+		r, err := startProcess(ctx, dir, fmt.Sprintf("rival-%02d.log", i+1), v.binary, append(rivalArgs, v.Args...)...)
+		if err != nil {
+			return fail(err)
+		}
+		rivals = append(rivals, r)
+	}
+
 	// Adversarii ies la finalul meciului sau, dacă toate echipele sunt ale noastre,
 	// imediat ce pornesc licitația. Dacă ies și jocul e încă în lobby, n-au pornit-o.
 	exited := make([]error, len(bots))
@@ -209,6 +230,16 @@ func playMatch(ctx context.Context, tools runtimeTools, c Config, variants []Var
 			}
 		case <-ctx.Done():
 			return fail(fmt.Errorf("meci neterminat în %v: %w", c.timeout(), ctx.Err()))
+		}
+	}
+	// Un rival oprit cu eroare ar face mediul mai ușor decât îl credem.
+	for i, r := range rivals {
+		select {
+		case err := <-r.done:
+			if err != nil {
+				return fail(fmt.Errorf("rivalul %d s-a oprit cu eroare: %v; vedeți rival-%02d.log", i+1, err, i+1))
+			}
+		default:
 		}
 	}
 	if net != nil {

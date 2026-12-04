@@ -42,6 +42,12 @@ func main() {
 	metricsFile := flag.String("metrics", "", "JSON cu măsurătorile meciului (pentru benchmark)")
 	cpuProfile := flag.String("cpuprofile", "", "profil de procesor pentru go tool pprof")
 	traceFile := flag.String("trace", "", "urmă de execuție pentru go tool trace")
+	var overrides []string
+	flag.Func("param", "reglaj de licitație nume=valoare, se poate repeta: "+
+		strings.Join(brain.AuctionParamNames(), ", "), func(spec string) error {
+		overrides = append(overrides, spec)
+		return brain.SetAuctionParam(spec)
+	})
 	flag.Parse()
 	if *variation < 0 || *variation > 0.5 {
 		slog.Error("--variatie trebuie să fie între 0 și 0.5")
@@ -58,7 +64,8 @@ func main() {
 
 	c := client.New(*server, *apiKey)
 	if !*watch && !*inspect {
-		slog.Info("licitație", "variatie", *variation, "seed", *seed, "comparam_cu_ramasele", !*noPool)
+		slog.Info("licitație", "variatie", *variation, "seed", *seed, "comparam_cu_ramasele", !*noPool,
+			"parametri_schimbati", strings.Join(overrides, " "))
 		defer profile(*cpuProfile, *traceFile)()
 		play(c, brain.Config{PlayingTicks: *ticks, ContractDuration: *duration,
 			Variation: *variation, Seed: *seed, IgnorePool: *noPool}, *logFile, *metricsFile)

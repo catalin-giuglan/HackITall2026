@@ -18,7 +18,9 @@ Din benchmark-ul standard (`v1`, 24 de rezultate, 150 de tick-uri):
 | contracte activate / bani pierduți pe anulări | 93% / 12.500 (1,6% din valoarea contractată) |
 | plătit peste lista de preț | 33.500 |
 | oferte trimise / respinse ca depășite | 18 / 8,6 |
-| runde pierdute deși prețul final era sub limita noastră | 3,8 pe meci |
+| runde pierdute deși prețul final era sub limita noastră | 3,8 pe meci, aproape toate în fața altor copii ale botului (vezi mai jos) |
+
+**Corectură (5 decembrie):** rândul despre rundele pierdute sub limită nu arată că oferim prea puțin sau la momentul greșit. Din 218 astfel de runde în rularea standard, 215 au fost câștigate de alte copii ale botului nostru din același meci (în 189, prețul era egal cu limita); adversarii au luat 3.
 
 Ce sugerează (ipoteze, nu concluzii):
 
@@ -102,7 +104,7 @@ Exemplu: 100.000 cash, primul avanpost, calitate 1,2, cel mai bun dintre cele r�
 | L1 | `firstFraction` 0,40 / 0,50 | plătim prea puțin pe avanposturile bune? | scor, plătit la licitație, runde pierdute sub limită |
 | L2 | `firstMinQuality` 0,9–1,1 | merită să așteptăm unul mai bun? | scor, calificare, cel mai slab scor |
 | L3 | `openingShare`, `raiseShare` | pași mari de la început sau mulți mici? | oferte respinse, prețul plătit |
-| L4 | `bidWindow` 1 s / 3 s | pierdem runde pentru că oferim prea târziu sau prea devreme? | runde pierdute sub limită, `ROUND_EXPIRED` (de testat și cu `--latenta`) |
+| L4 | `bidWindow` 1 s / 3 s (3 s cere runde de cel puțin 6 s) | pierdem runde pentru că oferim prea târziu sau prea devreme? | scor, runde câștigate, `ROUND_EXPIRED` (cu `--latenta`) |
 | L5 | limita în funcție de prețurile închise până acum | putem învăța cât de agresivă e masa? | scor, runde câștigate |
 | L6 | limita în funcție de `profit/tick × tick-uri` | cât merită un avanpost într-un meci lung? | scor la `--ticks 300` și 600 |
 | L7 | `secondFraction`, `secondMaxBetter`, `poolSwing` | al doilea: mai devreme sau mai bun? | scor, avanposturi la final |
