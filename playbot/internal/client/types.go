@@ -116,8 +116,14 @@ type TeamInfo struct {
 
 // GameStateInfo is the subset of GET /game/state the bot cares about.
 type GameStateInfo struct {
-	Phase string `json:"phase"`
-	Tick  int64  `json:"tick"`
+	Phase  string           `json:"phase"`
+	Tick   int64            `json:"tick"`
+	Stores []StoreOwnership `json:"stores"`
+}
+
+// StoreOwnership reports the assigned owner, using the stable team name.
+type StoreOwnership struct {
+	Owner string `json:"owner"`
 }
 
 // BidRequest is the body for POST /auction/bid.
