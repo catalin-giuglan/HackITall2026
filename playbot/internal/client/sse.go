@@ -27,7 +27,7 @@ type Event struct {
 // The channel is closed when ctx is cancelled.
 func (c *Client) StreamEvents(ctx context.Context) <-chan Event {
 	// Make a buffered channel so the SSE goroutine never blocks on send
-	ch := make(chan Event, 16)
+	ch := make(chan Event, 256)
 
 	// 'go' starts a goroutine — a lightweight concurrent function.
 	// This goroutine runs concurrently with the caller.
@@ -45,8 +45,13 @@ func (c *Client) StreamEvents(ctx context.Context) <-chan Event {
 				if ctx.Err() != nil {
 					return // context cancelled, stop cleanly
 				}
-				slog.Warn("SSE stream error, reconnecting in 2s", "err", err)
-				time.Sleep(2 * time.Second)
+				slog.Warn("SSE stream error, reconnecting in 5s", "err", err)
+			}
+			// Also pause after a clean close: reconnects are limited to 12 a minute.
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(5 * time.Second):
 			}
 		}
 	}()

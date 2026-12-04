@@ -1,24 +1,64 @@
 package brain
 
+import "math"
+
 // Omul 1. Vezi PLAN_MODULE.md, secțiunea 3.
 
-// Price întoarce prețul de vânzare pentru un avanpost.
-//
-// Teste de trecut (R = 65,57, c = 18,95, M = 150, a = 0):
-// stoc 80 -> 43; stoc 30 -> 53; stoc 0 -> 66.
+const (
+	maxDiscount  = 0.15 // cât putem lăsa din preț pentru concurență
+	discountStep = 0.01
+	minFactor    = 0.5 // limitele corecției de cerere
+	maxFactor    = 1.5
+	learnRate    = 0.2
+)
+
+// profitPrice este prețul cu profit maxim, redus pentru concurență.
+func profitPrice(r, unitCost, discount float64) float64 {
+	return (r + unitCost) / 2 * (1 - discount)
+}
+
+// adjustedDemand aplică corecția învățată peste cererea calculată.
+func adjustedDemand(maxDemand float64, s PriceState) float64 {
+	if s.DemandFactor <= 0 {
+		return maxDemand
+	}
+	return maxDemand * s.DemandFactor
+}
+
+// Price întoarce prețul de vânzare pentru un avanpost: cel de profit, ridicat cât
+// să nu rămânem fără marfă și niciodată sub cost.
 func Price(in PriceInput) int64 {
-	// TODO: S = min(Stock + Incoming, Capacity)
-	// TODO: M = MaxDemand × DemandFactor; dacă M <= 0, întoarce R rotunjit în sus
-	// TODO: Pprofit = (R + UnitCost) / 2 × (1 − Discount)
-	// TODO: Pstoc = R × (1 − S / M)
-	// TODO: întoarce max(Pprofit, Pstoc, UnitCost), rotunjit în sus
-	return 0
+	maxDemand := adjustedDemand(in.MaxDemand, in.State)
+	if maxDemand <= 0 {
+		return max(1, int64(math.Ceil(in.R)))
+	}
+	stock := float64(in.Stock + in.Incoming)
+	if in.Capacity > 0 {
+		stock = math.Min(stock, float64(in.Capacity))
+	}
+	price := math.Max(profitPrice(in.R, in.UnitCost, in.State.Discount), in.R*(1-stock/maxDemand))
+	return max(1, int64(math.Ceil(math.Max(price, in.UnitCost))))
 }
 
 // Adapt întoarce corecțiile noi după ce am văzut un tick.
 func Adapt(s PriceState, seen Observation) PriceState {
-	// TODO: vândut = PrevStock + Delivered − Stock
-	// TODO: dacă nu am rămas fără stoc: α = 0,8·α + 0,2·vândut/prognozat, între 0,5 și 1,5
-	// TODO: fără rivali: a = 0; altfel a ± 0,01 după reputație, între 0 și 0,15
+	if s.DemandFactor <= 0 {
+		s.DemandFactor = 1
+	}
+	sold := seen.PrevStock + seen.Delivered - seen.Stock
+	// Dacă am rămas fără stoc, vânzările nu spun cât era cererea.
+	if seen.Stock > 0 && seen.ForecastSales >= 1 && sold >= 0 {
+		// Raportul se aplică peste factorul curent, care e deja în prognoză.
+		s.DemandFactor *= 1 - learnRate + learnRate*float64(sold)/seen.ForecastSales
+		s.DemandFactor = math.Min(maxFactor, math.Max(minFactor, s.DemandFactor))
+	}
+	switch {
+	case !seen.HasRivals:
+		s.Discount = 0
+	case seen.Stock > 0 && seen.Rating < seen.ZoneAvgRating-0.01:
+		s.Discount = math.Min(maxDiscount, s.Discount+discountStep)
+	case seen.Rating > seen.ZoneAvgRating+0.01:
+		s.Discount = math.Max(0, s.Discount-discountStep)
+	}
 	return s
 }

@@ -63,14 +63,15 @@ type StoreSupply struct {
 // AuctionInput este tot ce primește DecideBid pentru runda deschisă.
 type AuctionInput struct {
 	Round       client.AuctionEvent
-	ZoneNames   []string      // zonele avanpostului; TODO: client.AuctionEvent nu le citește încă
+	Estimate    Estimate      // evaluarea avanpostului (valuation.go)
 	TimeLeft    time.Duration // deja corectat cu ceasul serverului
 	MyName      string
 	Cash        int64
 	MyStores    int
-	RoundsLeft  int
-	TotalStores int            // pentru calitatea medie a unui avanpost
-	Zones       map[string]int // numele zonei -> populația
+	RoundsLeft  int // cu tot cu cea curentă
+	TotalStores int
+	Margin      int  // SafetyMargin (safety.go)
+	MustBid     bool // runda nu are voie să rămână fără ofertă
 	Rivals      []Rival
 	Settings    AuctionSettings
 }
@@ -82,13 +83,5 @@ type Rival struct {
 	Stores int
 }
 
-// AuctionSettings reflectă auctionSettings din GET /game/state.
-type AuctionSettings struct {
-	StartingBalance      int64 `json:"startingBalance"`
-	RoundDurationSeconds int   `json:"roundDurationSeconds"`
-	PollIntervalMs       int64 `json:"pollIntervalMs"`
-	BidCooldownMs        int64 `json:"bidCooldownMs"`
-	MaxStoresPerTeam     int   `json:"maxStoresPerTeam"`
-	MinBid               int64 `json:"minBid"`
-	MaxBid               int64 `json:"maxBid"`
-}
+// AuctionSettings sunt regulile licitației, din GET /game/state.
+type AuctionSettings = client.AuctionSettings

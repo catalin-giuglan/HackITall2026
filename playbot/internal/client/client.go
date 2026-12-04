@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 )
 
@@ -63,6 +64,33 @@ func (c *Client) GetGameState(ctx context.Context) (*GameStateInfo, error) {
 	return &result, nil
 }
 
+// GetStore fetches the public details of one store via GET /stores/{id}.
+func (c *Client) GetStore(ctx context.Context, id int64) (*StoreDetail, error) {
+	var result StoreDetail
+	if err := c.get(ctx, fmt.Sprintf("/stores/%d", id), &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// GetMap fetches the map geometry via GET /game/map.
+func (c *Client) GetMap(ctx context.Context) (*MapInfo, error) {
+	var result MapInfo
+	if err := c.get(ctx, "/game/map", &result); err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// GetLeaderboard fetches every team's public standing via GET /leaderboard.
+func (c *Client) GetLeaderboard(ctx context.Context) ([]LeaderboardEntry, error) {
+	var result []LeaderboardEntry
+	if err := c.get(ctx, "/leaderboard", &result); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
 // PlaceBid submits a bid for the current auction round via POST /auction/bid.
 func (c *Client) PlaceBid(ctx context.Context, roundId, amount int64) error {
 	return c.post(ctx, "/auction/bid", BidRequest{RoundId: roundId, Amount: amount})
@@ -78,7 +106,18 @@ func (c *Client) SetPricing(ctx context.Context, storeId int64, req PricingReque
 	return c.put(ctx, fmt.Sprintf("/stores/%d/pricing", storeId), req)
 }
 
+// CancelContract cancels one contract via DELETE /contracts/{id}.
+func (c *Client) CancelContract(ctx context.Context, id int64) error {
+	return c.sendJSON(ctx, http.MethodDelete, fmt.Sprintf("/contracts/%d", id), nil)
+}
+
 // --- internal helpers ---
+
+// httpError keeps the server's message, which explains why a request was refused.
+func httpError(method, path string, resp *http.Response) error {
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
+	return fmt.Errorf("%s %s: HTTP %d %s", method, path, resp.StatusCode, bytes.TrimSpace(body))
+}
 
 func (c *Client) get(ctx context.Context, path string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
@@ -92,7 +131,7 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
-		return fmt.Errorf("GET %s: HTTP %d", path, resp.StatusCode)
+		return httpError(http.MethodGet, path, resp)
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
@@ -122,7 +161,7 @@ func (c *Client) sendJSON(ctx context.Context, method, path string, body any) er
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 400 {
-		return fmt.Errorf("%s %s: HTTP %d", method, path, resp.StatusCode)
+		return httpError(method, path, resp)
 	}
 	return nil
 }
