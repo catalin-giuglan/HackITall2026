@@ -1,0 +1,6 @@
+{
+  "descriere": "Cel mai greu: își ajustează prețul și cantitatea după stoc.",
+  "licitatie": { "fractiune": 0.30, "maxAvanposturi": 2, "secundeInainte": 1.0, "totDintrOData": false, "rundeDeAsteptat": 0 },
+  "pret": { "adaos": 2.2, "adaptiv": true },
+  "marfa": { "unitatiPeTick": 60, "durata": 15, "adaptiv": true }
+}

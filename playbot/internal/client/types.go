@@ -31,6 +31,9 @@ type AuctionEvent struct {
 	EndsAtEpochMs  int64  `json:"endsAtEpochMs"`
 	Restricted     bool   `json:"restricted"`
 	Status         string `json:"status"` // "OPEN" or "CLOSED"
+	// ZoneNames are the zones the auctioned store serves.
+	ZoneNames  []string `json:"zoneNames"`
+	WinOutcome string   `json:"winOutcome"` // only when CLOSED
 }
 
 // MarketEvent carries inventory/rating info for the calling team's stores.
@@ -116,8 +119,14 @@ type TeamInfo struct {
 
 // GameStateInfo is the subset of GET /game/state the bot cares about.
 type GameStateInfo struct {
-	Phase string `json:"phase"`
-	Tick  int64  `json:"tick"`
+	Phase  string           `json:"phase"`
+	Tick   int64            `json:"tick"`
+	Stores []StoreOwnership `json:"stores"`
+}
+
+// StoreOwnership reports the assigned owner, using the stable team name.
+type StoreOwnership struct {
+	Owner string `json:"owner"`
 }
 
 // BidRequest is the body for POST /auction/bid.
