@@ -1,0 +1,6 @@
+{
+  "descriere": "Se uită la locuitorii avanpostului, pune prețul de profit și comandă cât vinde.",
+  "licitatie": { "fractiune": 0.30, "maxAvanposturi": 2, "secundeInainte": 1.5, "calitate": true, "calitateMinima": 0.9 },
+  "pret": { "optim": true },
+  "marfa": { "dupaCerere": true, "durata": 20 }
+}

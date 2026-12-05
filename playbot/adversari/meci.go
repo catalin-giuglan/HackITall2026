@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"mime/multipart"
 	"net/http"
 	"regexp"
@@ -34,6 +35,16 @@ type matchConfig struct {
 	roundSec   int
 	startMoney int
 	reserved   int // echipe lăsate boților porniți separat, pe lângă a noastră
+
+	mapOptions
+	contractFraction float64 // durata maximă a unui contract din meci; 0 = a serverului
+}
+
+// mapOptions variază harta de test.
+type mapOptions struct {
+	mapSeed    uint64  // 0 = harta obișnuită; altceva = altă hartă, mereu aceeași pentru aceeași sămânță
+	population int     // locuitori de echipă; 0 = 335
+	capacity   float64 // capacitatea forajelor față de populație; 0 = 1,875
 }
 
 type admin struct {
@@ -137,7 +148,7 @@ func (a *admin) prepare(ctx context.Context, cfg matchConfig, profiles []string)
 	var created struct {
 		GameId int64 `json:"gameId"`
 	}
-	err = a.post(ctx, "/admin/game/init", map[string]any{
+	request := map[string]any{
 		"name":                        fmt.Sprintf("Concurs %d echipe", cfg.teams),
 		"tickIntervalMs":              cfg.tickMs,
 		"playingTicks":                cfg.ticks,
@@ -145,7 +156,11 @@ func (a *admin) prepare(ctx context.Context, cfg matchConfig, profiles []string)
 		"startingBalance":             cfg.startMoney,
 		"participatingTeamIds":        m.teamIds,
 		"mapId":                       mapID,
-	}, &created)
+	}
+	if cfg.contractFraction > 0 {
+		request["maxContractDurationFraction"] = cfg.contractFraction
+	}
+	err = a.post(ctx, "/admin/game/init", request, &created)
 	if err != nil {
 		return nil, fmt.Errorf("creare joc: %w", err)
 	}
@@ -225,6 +240,9 @@ func (a *admin) ensureTeams(ctx context.Context, cfg matchConfig) (int64, []team
 // ensureMap încarcă harta de test dacă nu există deja.
 func (a *admin) ensureMap(ctx context.Context, cfg matchConfig) (int64, error) {
 	name := fmt.Sprintf("Concurs %d-%d", cfg.outposts, cfg.teams)
+	if cfg.mapOptions != (mapOptions{}) {
+		name += fmt.Sprintf(" s%d p%d c%g", cfg.mapSeed, cfg.population, cfg.capacity)
+	}
 	var maps []struct {
 		Id   int64  `json:"id"`
 		Name string `json:"name"`
@@ -238,7 +256,7 @@ func (a *admin) ensureMap(ctx context.Context, cfg matchConfig) (int64, error) {
 		}
 	}
 
-	archive, err := buildMap(name, cfg.outposts, cfg.teams)
+	archive, err := buildMap(name, buildWorld(cfg.outposts, cfg.teams, cfg.mapOptions))
 	if err != nil {
 		return 0, err
 	}
@@ -286,33 +304,69 @@ type world struct {
 	suppliers []mapSupplier
 }
 
-// buildWorld inventează o hartă cu proporțiile hărții locale: cam 4 avanposturi
-// pe zonă, unul din cinci în două zone, 335 de locuitori de echipă și 7 foraje
-// care acoperă împreună de 1,875 ori populația. Fără geometrie și fără hazard.
-func buildWorld(outposts, teams int) world {
+// buildWorld inventează o hartă. Cu opțiunile implicite are proporțiile hărții
+// locale: cam 4 avanposturi pe zonă, unul din cinci în două zone, 335 de
+// locuitori de echipă și 7 foraje care acoperă împreună de 1,875 ori populația.
+// Cu o sămânță de hartă, capacitățile, zonele și forajele ies altele, ca să
+// verificăm botul pe hărți pe care nu l-am reglat. Fără geometrie și fără hazard.
+func buildWorld(outposts, teams int, o mapOptions) world {
+	if o.population <= 0 {
+		o.population = 335
+	}
+	if o.capacity <= 0 {
+		o.capacity = 1.875
+	}
+	// between întoarce o valoare din [low, high] cu sămânță, altfel pe cea fixă.
+	random := rand.New(rand.NewPCG(o.mapSeed, 0x5eed))
+	between := func(fixed, low, high int) int {
+		if o.mapSeed == 0 {
+			return fixed
+		}
+		return low + random.IntN(high-low+1)
+	}
+
 	var w world
 	for i := range outposts {
-		w.stores = append(w.stores, mapStore{fmt.Sprintf("Avanpost %02d", i+1), 310 + 40*(i*7%6)})
+		capacity := between(310+40*(i*7%6), 250, 550)
+		w.stores = append(w.stores, mapStore{fmt.Sprintf("Avanpost %02d", i+1), capacity})
 	}
 
 	zones := max(1, (outposts*6+10)/20)
-	population := 335 * teams
+	if o.mapSeed != 0 && zones > 3 {
+		zones = between(zones, zones-2, zones+2)
+	}
+	population := o.population * teams
 	total := 0
 	for z := range zones {
-		// între 70% și 130% din medie
-		people := population / zones * (70 + 10*(z*5%7)) / 100
+		// între 70% și 130% din medie; cu sămânță, între 50% și 150%
+		people := population / zones * between(70+10*(z*5%7), 50, 150) / 100
 		total += people
 		w.zones = append(w.zones, mapZone{Name: fmt.Sprintf("Zona %02d", z+1), Population: people})
 	}
-	for i, s := range w.stores {
-		w.zones[i%zones].Stores = append(w.zones[i%zones].Stores, s.Name)
-		if zones > 1 && i%5 == 0 {
+	order := make([]int, len(w.stores))
+	for i := range order {
+		order[i] = i
+	}
+	if o.mapSeed != 0 {
+		random.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
+	}
+	twoZones := between(5, 3, 8) // unul din atâtea e în două zone
+	for i, index := range order {
+		name := w.stores[index].Name
+		w.zones[i%zones].Stores = append(w.zones[i%zones].Stores, name)
+		if zones > 1 && i%twoZones == 0 {
 			other := (i + 1) % zones
-			w.zones[other].Stores = append(w.zones[other].Stores, s.Name)
+			w.zones[other].Stores = append(w.zones[other].Stores, name)
 		}
 	}
 
 	prices := []int{18, 19, 22, 23, 23, 23, 24}
+	if o.mapSeed != 0 {
+		prices = make([]int, between(0, 5, 9))
+		for i := range prices {
+			prices[i] = between(0, 15, 28)
+		}
+	}
 	sum := 0
 	for _, p := range prices {
 		sum += p
@@ -320,15 +374,14 @@ func buildWorld(outposts, teams int) world {
 	for i, p := range prices {
 		w.suppliers = append(w.suppliers, mapSupplier{
 			Name: fmt.Sprintf("Foraj %d", i+1), ProductCategory: "PRODUCE", QualityTier: "STANDARD",
-			PricePerUnit: p, CapacityPerTick: total * 1875 / 1000 * p / sum,
+			PricePerUnit: p, CapacityPerTick: total * int(o.capacity*1000+0.5) / 1000 * p / sum,
 		})
 	}
 	return w
 }
 
 // buildMap împachetează harta în arhiva cerută de server. JSON este YAML valid.
-func buildMap(name string, outposts, teams int) ([]byte, error) {
-	w := buildWorld(outposts, teams)
+func buildMap(name string, w world) ([]byte, error) {
 	files := []struct {
 		name string
 		data any

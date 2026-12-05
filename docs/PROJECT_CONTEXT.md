@@ -57,6 +57,21 @@ Noul reper local este `rezultate-locale/referinta-proprietari-20261204-171725.js
 - Meciul auditului pe Default a rulat 30 de tick-uri la 2 secunde, cu licitații secvențiale de 3 secunde, buget de 100.000, limită de 9 tick-uri pe contract și șapte profiluri de adversari. `mybot` a terminat pe locul 2 din 8, cu 152.743 puncte și 2 avanposturi, fără DNQ. A cheltuit 60.398 la licitație, iar soldul minim observat a fost 6.068 la tick-ul 2. Serverul a acceptat 14 contracte și o anulare. Cele două oferte au fost pentru avanposturi diferite în acest meci. Codul rulat corespunde lui `809c8f9`, iar documentația era în actualizare. Configurația, seed-urile și scorurile sunt în `rezultate-locale/20261205-verificare-curenta.json`.
 - Ordinea propusă este oferta unică pe avanpost și regresia la reconectare, apoi calificarea sub latență și primul preț confirmat înainte de aprovizionare. Stabilim un reper conform pe hărți distincte înainte de reglarea valorii ofertei și a rezervei de numerar. Odată respectate regulile, comparăm rezultatele cu aceiași adversari și aceeași configurație, urmărind DNQ, scorul median, cash-ul și ticurile fără stoc.
 
+## Benchmark, 4 decembrie 2026
+
+`playbot/bench` compară versiuni ale botului `cmd/mybot` pe servere locale pornite de el. Comenzi, profile și limite: `playbot/bench/README.md`. Din `playbot`: `go run ./bench snapshot <nume>`, apoi `go run ./bench run --profil standard --variante "<nume>,curent"`. Cum decide botul acum și ce idei de reglaj avem: `docs/PLAN_RESEARCH.md`.
+
+Verificat în rularea `20261204-231132-standard` (baza `24c87a5` cu măsurătorile necomise, 20 de echipe, 40 de avanposturi, 150 de tick-uri a 500 ms, runde de 3 s, hărți 0 și 1, 6 meciuri mixte, 2 simultane, 8 adversari de test cu variație 0,25):
+
+- `v1`: scor median 685.010, cel mai slab 503.745; aceeași sursă a doua oară: 714.972 (NECONCLUDENT, +0,9% median pe perechi, dar între −22,5% și +43,4%);
+- `v1` cu `--fara-comparatie`: 569.522, mai slab în 6 din 6 perechi;
+- 100% calificare, 2 avanposturi, 149 de tick-uri decise, fără evenimente pierdute;
+- memorie de vârf ~17 MB, calcul pe tick p95 sub 1 ms, de la tick la ultima cerere p95 ~24 ms.
+
+Un meci de probă cu 80 ms întârziere și fluxul tăiat la 20 s (6 echipe): de la tick la ultima cerere p95 ~347 ms; 3 tăieri, 4 tick-uri fără decizie, reconectare ~2,1 s.
+
+Limite: adversarii sunt profiluri de test, ordinea licitației nu se poate fixa, rețeaua reală și `-race` (cere compilator C) nu sunt testate.
+
 ## Ipoteze de testat
 
 Euristicile și direcția Python/simulator/RL din docs/PLAN_BOT.md și docs/RESEARCH_BOT.md sunt propuneri. Validează beneficiul și costul cu măsurători înainte de schimbarea arhitecturii. Nu presupune că harta Default, bugetul sau durata locală sunt garantate la finală.

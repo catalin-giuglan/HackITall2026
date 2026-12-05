@@ -53,6 +53,12 @@ type bot struct {
 	shops       map[int64]*shop
 	decidedTick int64
 	maxDuration int
+
+	// Doar pentru profilurile puternice.
+	scores map[string]float64 // nota fiecărui avanpost
+	total  int                // avanposturi pe hartă
+	zones  []client.ZoneStat
+	extra  map[int64]int64 // foraj -> peste prețul de listă
 }
 
 // shop este ce ține minte un adversar despre un avanpost al lui.
@@ -65,7 +71,7 @@ type shop struct {
 func newBot(profile Profile, c *client.Client, log *slog.Logger) *bot {
 	return &bot{
 		profile: profile, c: c, log: log, decidedTick: -1,
-		maxDuration: profile.Supply.Duration, shops: make(map[int64]*shop),
+		maxDuration: profile.Supply.Duration, shops: make(map[int64]*shop), extra: make(map[int64]int64),
 	}
 }
 
@@ -114,6 +120,8 @@ func (b *bot) handle(ctx context.Context, ev client.Event) bool {
 			b.log.Info("meci încheiat", "cash", b.cash)
 			return true
 		}
+	case ev.ZoneStats != nil:
+		b.zones = ev.ZoneStats.Zones
 	case ev.Market != nil:
 		b.stores = ev.Market.Stores
 	case ev.Contracts != nil:
@@ -163,6 +171,7 @@ func (b *bot) refresh(ctx context.Context) {
 		return
 	}
 	b.settings, b.owned = state.AuctionSettings, 0
+	b.scores, b.total = storeScores(state), len(state.Stores)
 	for _, s := range state.Stores {
 		if s.Owner == b.team {
 			b.owned++
@@ -180,6 +189,8 @@ func (b *bot) maybeBid(ctx context.Context) {
 		cash: b.cash, high: r.CurrentHighBid, leading: r.CurrentLeader == b.team,
 		timeLeft: time.Until(time.UnixMilli(r.EndsAtEpochMs).Add(b.clockOffset)),
 		minBid:   max(b.settings.MinBid, 1),
+		quality:  b.scores[r.StoreName],
+		late:     b.total > 0 && b.roundNo*3 > b.total*2,
 	})
 	if amount == 0 {
 		return
@@ -231,6 +242,17 @@ func (b *bot) trade(ctx context.Context) {
 		free[s.Id] = max(0, s.CapacityPerTick-s.UsedCapacity)
 	}
 
+	smart := b.profile.Supply.FromDemand
+	if smart {
+		if len(b.zones) == 0 {
+			return
+		}
+		b.cancelStuck(ctx)
+	}
+	// cost pe unitate livrată: primul tick al contractului nu livrează
+	d := float64(max(b.maxDuration, 2))
+	cost := float64(m.cheapest) * d / (d - 1)
+
 	budget := b.cash
 	for i, store := range b.stores {
 		sh := b.shops[store.StoreId]
@@ -246,10 +268,19 @@ func (b *bot) trade(ctx context.Context) {
 		}
 		settled := sh.age > settleTicks
 		sh.age++
-		sh.units = nextUnits(b.profile.Supply, sh.units, stock, store.ShelfCapacity, settled)
-		units := int(math.Round(sh.units))
+		var units int
+		var price int64
+		if smart {
+			demand, ceiling := storeDemand(store.StoreId, b.zones), float64(m.ceiling)
+			units = smartUnits(b.profile.Price, ceiling, cost, demand, stock, store.ShelfCapacity, b.maxDuration)
+			price = smartPrice(b.profile.Price, ceiling, cost, demand, float64(stock+b.covered(store.StoreId)))
+		} else {
+			sh.units = nextUnits(b.profile.Supply, sh.units, stock, store.ShelfCapacity, settled)
+			units = int(math.Round(sh.units))
+			price = nextPrice(b.profile.Price, sh.price, stock, units, settled, m)
+		}
 
-		if price := nextPrice(b.profile.Price, sh.price, stock, units, settled, m); price != sh.price {
+		if price != sh.price {
 			err := b.c.SetPricing(ctx, store.StoreId, client.PricingRequest{ProductCategory: category, QualityTier: tier, Price: price})
 			if err != nil {
 				b.log.Warn("preț respins", "err", err)
@@ -264,28 +295,49 @@ func (b *bot) trade(ctx context.Context) {
 	}
 }
 
-// order completează contractele unui avanpost și întoarce cât a cheltuit.
-func (b *bot) order(ctx context.Context, storeID int64, units int, budget int64, suppliers []client.Supplier, free map[int64]int) int64 {
-	covered := 0
+// covered este cât pe tick vine deja din contractele unui avanpost.
+func (b *bot) covered(storeID int64) int {
+	n := 0
 	for _, c := range b.contracts {
 		if c.StoreId == storeID && (c.Status == "ACTIVE" || c.Status == "QUEUED") && c.EndTick >= b.tick+2 {
-			covered += c.QuantityPerTick
+			n += c.QuantityPerTick
 		}
 	}
-	need := units - covered
+	return n
+}
+
+// cancelStuck anulează contractele rămase în coadă și oferă data viitoare mai
+// mult la forajul acela.
+func (b *bot) cancelStuck(ctx context.Context) {
+	for _, c := range b.contracts {
+		if c.Status != "QUEUED" || b.tick-(c.EndTick-int64(c.DurationTicks)) < stuckTicks {
+			continue
+		}
+		if err := b.c.CancelContract(ctx, c.ContractId); err != nil {
+			b.log.Debug("anulare respinsă", "err", err)
+			continue
+		}
+		b.extra[c.SupplierId] = min(maxExtra, b.extra[c.SupplierId]+1)
+	}
+}
+
+// order completează contractele unui avanpost și întoarce cât a cheltuit.
+func (b *bot) order(ctx context.Context, storeID int64, units int, budget int64, suppliers []client.Supplier, free map[int64]int) int64 {
+	need := units - b.covered(storeID)
 	if need < max(1, units/10) {
 		return 0
 	}
 	var spent int64
 	for _, s := range suppliers {
 		d := int64(b.maxDuration)
-		quantity := int(min(int64(min(need, free[s.Id])), (budget-spent)/(s.PricePerUnit*d)))
+		offer := s.PricePerUnit + b.extra[s.Id] // 0 la profilurile simple
+		quantity := int(min(int64(min(need, free[s.Id])), (budget-spent)/(offer*d)))
 		if quantity <= 0 {
 			continue
 		}
 		err := b.c.SubmitContract(ctx, client.ContractRequest{
 			SupplierId: s.Id, StoreId: storeID, QuantityPerTick: quantity,
-			OfferedPrice: s.PricePerUnit, DurationTicks: int(d),
+			OfferedPrice: offer, DurationTicks: int(d),
 		})
 		if err != nil {
 			if found := durationLimit.FindStringSubmatch(err.Error()); found != nil {
@@ -297,7 +349,7 @@ func (b *bot) order(ctx context.Context, storeID int64, units int, budget int64,
 			b.log.Debug("contract respins", "err", err)
 			continue
 		}
-		spent += s.PricePerUnit * int64(quantity) * d
+		spent += offer * int64(quantity) * d
 		free[s.Id] -= quantity
 		need -= quantity
 		if need <= 0 {

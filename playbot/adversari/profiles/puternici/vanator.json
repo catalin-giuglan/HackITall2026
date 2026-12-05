@@ -1,0 +1,6 @@
+{
+  "descriere": "Așteaptă avanposturile mult peste medie și dă mult pe ele, în ultima secundă.",
+  "licitatie": { "fractiune": 0.45, "maxAvanposturi": 2, "secundeInainte": 1.0, "calitate": true, "calitateMinima": 1.2 },
+  "pret": { "optim": true },
+  "marfa": { "dupaCerere": true, "durata": 20 }
+}
