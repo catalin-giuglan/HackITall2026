@@ -12,9 +12,23 @@ pentru Windows pe 64 de biți și nu cer Go sau Java. A și B sunt construite di
 
 ## Ce variantă pornim
 
-**Runda 1: D.** Dacă vedem că ceilalți licitează puțin (avanposturile cu `calitate` de la 1,2 în
-sus pleacă ieftin, mult sub `limita` noastră, sau rămân fără oferte), trecem la A: D ar plăti
-degeaba mai mult. Regula e o judecată, nu a fost testată.
+**Runda 1: D, cu 0,34.** După rundă, ne uităm la ce sumă s-au vândut avanposturile bune
+(`calitate` de la 1,3 în sus), în linia `runda închisă ... suma=`:
+
+| avanposturile bune s-au vândut | runda următoare | oferta noastră maximă |
+|---|---|---|
+| sub 45.000 sau fără oferte | [A-de-baza](A-de-baza/CITESTE.md) | limita lui A |
+| 45.000 – 60.000 | [D-prudent](D-prudent/CITESTE.md) (0,40) | 60% din bani |
+| 60.000 – 66.000 | [D-avanpost-bun](D-avanpost-bun/CITESTE.md) (0,34) | 66% |
+| 66.000 – 72.000 | [D-indraznet](D-indraznet/CITESTE.md) (0,28) | 72% |
+| 72.000 – 80.000 | [D-foarte-indraznet](D-foarte-indraznet/CITESTE.md) (0,20) | 80% |
+| peste 80.000 | rămânem pe D (0,34) | nicio valoare de mai sus nu ajunge |
+
+- Sumele presupun că pornim cu 100.000. Procentul e doar un plafon: pentru un avanpost mai slab,
+  `limita` din terminal poate fi mai mică.
+- Dacă am luat deja două avanposturi bune, nu schimbăm nimic.
+- Regula e o judecată după o singură rundă, nu a fost testată.
+- Toate variantele D folosesc același `mybot.exe`; diferă doar `maxReserveShare`.
 
 Schimbăm numai între runde, nu în timpul unui meci.
 

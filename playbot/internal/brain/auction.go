@@ -5,68 +5,80 @@ import (
 	"time"
 )
 
-// Omul 3. Vezi PLAN_MODULE.md, secțiunea 5.
+// Licitația. DecideBid hotărăște dacă oferim acum și cât, în trei pași:
+//
+//  1. avem voie și e momentul? (mai avem loc, nu conducem deja, suntem aproape
+//     de finalul rundei)
+//  2. cât valorează pentru noi avanpostul? BidLimit:
+//     cash × fracție × calitate^exponent, mutat după ce mai urmează la
+//     licitație, fără să atingem rezerva pentru contracte
+//  3. cât oferim acum? o parte din limită la început, apoi în pași
+//
+// Peste toate stă regula anti-descalificare (safety.go): dacă runda nu are voie
+// să rămână fără ofertă, oferim măcar minimul.
+//
+// Reglajele sunt în settings.go.
 
-// Valori de reglat prin meciuri de probă. Sunt variabile doar ca să le putem
-// încerca cu --param (params.go); în timpul meciului nu se schimbă.
-var (
-	bidWindow          = 2 * time.Second // oferim doar aproape de final
-	firstFraction      = 0.30            // din cash, pentru primul avanpost mediu
-	secondFraction     = 0.25            // din cash rămas, pentru al doilea
-	desperateFraction  = 0.60            // fără avanpost și fără marjă
-	maxQuality         = 2.0             // peste atât nu mai creștem limita
-	qualityExponent    = 1.0             // peste 1: limita crește mai repede cu calitatea
-	firstMinQuality    = 0.7             // sub atât nu merită primul loc
-	secondMinQuality   = 0.9             // sub atât nu merită al doilea
-	openingShare       = 0.5             // prima noastră ofertă, din limită
-	raiseShare         = 1.0 / 6         // pasul de supralicitare, din limită
-	poolSwing          = 0.25            // cât mută limita locul avanpostului între cele rămase
-	secondMaxBetter    = 0.4             // al doilea: nu dacă o parte mai mare din rest e mai bună
-	mustMinQuality     = 0.0             // cât timp avem răbdare, nu luăm sub atât doar de siguranță; 0 = fără răbdare
-	mustLastShare      = 0.5             // răbdarea se termină când rămâne această parte din runde
-	desperateLastShare = 0.2             // cu răbdare, oferta disperată abia când rămâne această parte
-	maxReserveShare    = 0.5             // cât din cash păstrăm cel mult pentru contracte, la licitație
-)
-
-// patient spune dacă, fără niciun avanpost, ne permitem să așteptăm unul mai
-// bun. Cât e true nu luptăm disperat și nu oferim minimul pe avanposturi slabe.
-// Renunțăm la garanția din safety.go în schimbul calității, deci e oprită
-// implicit. Un bot care a pierdut runde nu știe câte au rămas și nu așteaptă.
-func patient(in AuctionInput) bool {
-	return mustMinQuality > 0 && in.MyStores == 0 && !in.Blind && in.TotalStores > 0 &&
-		float64(in.RoundsLeft) > mustLastShare*float64(in.TotalStores)
-}
-
-// holdDesperation amână oferta disperată când răbdarea e pornită. La sfârșitul
-// răbdării marja e deja negativă, iar fără amânare am deschide cu jumătate din
-// desperateFraction pe primul avanpost apărut, oricât de slab. Până atunci
-// rămâne oferta minimă din MustBid. Se folosește doar fără niciun avanpost.
-func holdDesperation(in AuctionInput) bool {
-	if patient(in) {
-		return true
+// DecideBid întoarce suma de oferit acum; ok = false înseamnă că nu oferim.
+func DecideBid(in AuctionInput) (amount int64, ok bool) {
+	// 1. Avem voie și e momentul?
+	if in.Settings.MaxStoresPerTeam > 0 && in.MyStores >= in.Settings.MaxStoresPerTeam {
+		return 0, false
 	}
-	return mustMinQuality > 0 && !in.Blind && in.TotalStores > 0 &&
-		float64(in.RoundsLeft) > desperateLastShare*float64(in.TotalStores)
+	if in.MyName != "" && in.Round.CurrentLeader == in.MyName {
+		return 0, false
+	}
+	if !insideBidWindow(in) {
+		return 0, false
+	}
+
+	high := in.Round.CurrentHighBid
+	minBid := max(in.Settings.MinBid, 1)
+	contested, richest := competition(in)
+	if !contested && high == 0 {
+		return minBid, minBid <= in.Cash // nu mai are cine concura
+	}
+
+	// 2. și 3. Limita, apoi suma de acum.
+	limit := BidLimit(in)
+	amount = proposedBid(in, limit, richest)
+
+	if amount > limit || amount <= high || amount > in.Cash {
+		// Regula anti-descalificare: runda nu rămâne fără ofertă.
+		if in.MustBid && high == 0 && !waiting(in) {
+			return minBid, minBid <= in.Cash
+		}
+		return 0, false
+	}
+	return amount, true
 }
 
-// waiting spune că lăsăm runda asta să treacă, deși siguranța ar cere o ofertă.
-func waiting(in AuctionInput) bool {
-	return patient(in) && in.Estimate.Quality < mustMinQuality
+// insideBidWindow spune dacă am ajuns aproape de finalul rundei. Fereastra e cel
+// mult jumătate din rundă, scurtată puțin la întâmplare (luck.go).
+func insideBidWindow(in AuctionInput) bool {
+	window := bidWindow
+	if d := time.Duration(in.Settings.RoundDurationSeconds) * time.Second / 2; d > 0 {
+		window = min(window, d)
+	}
+	window = time.Duration(float64(window) * (1 - in.Luck.Window))
+	return in.TimeLeft > 0 && in.TimeLeft <= window
 }
 
 // BidLimit este cel mai mult cât vrem să dăm pentru avanpostul curent.
 func BidLimit(in AuctionInput) int64 {
 	quality := min(in.Estimate.Quality, maxQuality)
 
+	// Primul și al doilea avanpost au fracții și praguri diferite.
 	fraction, minQuality := firstFraction, firstMinQuality
 	if in.MyStores > 0 {
 		fraction, minQuality = secondFraction, secondMinQuality
 	}
-	// Spre finalul licitației nu mai avem de unde alege.
+	// În ultima treime a licitației nu mai avem de unde alege.
 	late := in.TotalStores > 0 && in.RoundsLeft*3 <= in.TotalStores
 	if late {
 		minQuality = 0
 	}
+	// Fără niciun avanpost și fără marjă de siguranță: luptăm pentru oricare.
 	if in.MyStores == 0 && in.Margin <= 0 && !holdDesperation(in) {
 		return int64(float64(in.Cash) * desperateFraction)
 	}
@@ -83,16 +95,44 @@ func BidLimit(in AuctionInput) int64 {
 		fraction *= 1 + poolSwing*(1-2*better)
 	}
 
-	// Păstrăm bani de un contract pentru fiecare avanpost, dar cel mult
-	// maxReserveShare din cash (implicit jumătate).
+	limit := int64(float64(in.Cash) * fraction * math.Pow(quality, qualityExponent))
+	limit = marketLimit(in, quality, limit) // schimbă ceva doar în varianta B
+	return max(0, min(limit, in.Cash-supplyReserve(in)))
+}
+
+// supplyReserve sunt banii pe care nu îi dăm la licitație: câte un contract
+// pentru fiecare avanpost, dar cel mult maxReserveShare din cash.
+func supplyReserve(in AuctionInput) int64 {
 	reserve := int64(in.Estimate.ContractCost) * int64(in.MyStores+1)
 	if reserve <= 0 {
 		reserve = in.Cash / 4
 	}
-	reserve = min(reserve, int64(float64(in.Cash)*maxReserveShare))
-	limit := int64(float64(in.Cash) * fraction * math.Pow(quality, qualityExponent))
-	limit = marketLimit(in, quality, limit)
-	return max(0, min(limit, in.Cash-reserve))
+	return min(reserve, int64(float64(in.Cash)*maxReserveShare))
+}
+
+// proposedBid este suma pe care am oferi-o acum, înainte de verificarea finală:
+// o deschidere dacă nu a oferit nimeni, altfel un pas peste oferta de acum.
+func proposedBid(in AuctionInput, limit, richest int64) int64 {
+	high := in.Round.CurrentHighBid
+	minBid := max(in.Settings.MinBid, 1)
+	spread := 1 + in.Luck.Amount // variația nu poate trece peste limită
+
+	var amount int64
+	if high == 0 {
+		amount = max(minBid, min(limit, int64(float64(limit)*openingShare*spread)))
+	} else {
+		amount = high + max(1, int64(float64(limit)*raiseShare*spread))
+		if amount > limit && limit > high {
+			amount = limit
+		}
+	}
+	if richest > 0 { // peste ce are cel mai bogat rival n-are rost
+		amount = min(amount, max(richest+1, high+1, minBid))
+	}
+	if in.Settings.MaxBid > 0 {
+		amount = min(amount, in.Settings.MaxBid)
+	}
+	return amount
 }
 
 // competition spune dacă mai poate licita vreun rival și cât are cel mai bogat.
@@ -109,55 +149,4 @@ func competition(in AuctionInput) (contested bool, richest int64) {
 		richest = max(richest, r.Cash)
 	}
 	return contested, richest
-}
-
-// DecideBid întoarce suma de oferit acum; ok = false înseamnă că nu oferim.
-func DecideBid(in AuctionInput) (amount int64, ok bool) {
-	high := in.Round.CurrentHighBid
-	if in.Settings.MaxStoresPerTeam > 0 && in.MyStores >= in.Settings.MaxStoresPerTeam {
-		return 0, false
-	}
-	if in.MyName != "" && in.Round.CurrentLeader == in.MyName {
-		return 0, false
-	}
-	window := bidWindow
-	if d := time.Duration(in.Settings.RoundDurationSeconds) * time.Second / 2; d > 0 {
-		window = min(window, d)
-	}
-	window = time.Duration(float64(window) * (1 - in.Luck.Window))
-	if in.TimeLeft <= 0 || in.TimeLeft > window {
-		return 0, false
-	}
-
-	minBid := max(in.Settings.MinBid, 1)
-	contested, richest := competition(in)
-	if !contested && high == 0 {
-		return minBid, minBid <= in.Cash // nu mai are cine concura
-	}
-
-	limit := BidLimit(in)
-	spread := 1 + in.Luck.Amount // nu poate trece peste limită
-	if high == 0 {
-		amount = max(minBid, min(limit, int64(float64(limit)*openingShare*spread)))
-	} else {
-		amount = high + max(1, int64(float64(limit)*raiseShare*spread))
-		if amount > limit && limit > high {
-			amount = limit
-		}
-	}
-	if richest > 0 { // peste ce are cel mai bogat rival n-are rost
-		amount = min(amount, max(richest+1, high+1, minBid))
-	}
-	if in.Settings.MaxBid > 0 {
-		amount = min(amount, in.Settings.MaxBid)
-	}
-
-	if amount > limit || amount <= high || amount > in.Cash {
-		// Regula anti-descalificare: runda nu rămâne fără ofertă.
-		if in.MustBid && high == 0 && !waiting(in) {
-			return minBid, minBid <= in.Cash
-		}
-		return 0, false
-	}
-	return amount, true
 }

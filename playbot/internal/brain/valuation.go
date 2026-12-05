@@ -6,8 +6,12 @@ import (
 	"strings"
 )
 
-// Estimarea profitului unui avanpost, înainte să îl cumpărăm. Parte comună;
-// DecideBid va folosi rezultatul. Aici nu se ia nicio decizie de licitație.
+// Estimarea profitului unui avanpost, înainte să îl cumpărăm. DecideBid
+// folosește rezultatul; aici nu se ia nicio decizie de licitație.
+//
+// Pe scurt: din populația zonelor, împărțită cu ceilalți cumpărători probabili,
+// iese cererea M; din M iese profitul pe tick la cel mai bun preț; calitatea
+// este acel profit împărțit la al unui avanpost mediu.
 //
 // În mod normal zonele tuturor avanposturilor vin din GET /game/state. Dacă
 // lipsesc (server mai vechi, fără geometrie), zonele unui avanpost se află abia

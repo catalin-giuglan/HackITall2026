@@ -1,10 +1,3 @@
-// Package brain conține botul echipei.
-//
-// Funcțiile Price, PlanContracts și DecideBid doar calculează: nu fac cereri la
-// server, nu citesc ceasul și nu țin stare ascunsă. Primesc totul ca parametru.
-//
-// Structurile din acest fișier sunt înțelegerea dintre cei trei: le schimbăm
-// doar dacă suntem toți de acord.
 package brain
 
 import (
@@ -12,6 +5,9 @@ import (
 
 	"github.com/hackathon/playbot/internal/client"
 )
+
+// Datele primite de funcțiile de decizie. Sunt granița dintre „strângem
+// informații” (Runner) și „hotărâm” (Price, PlanContracts, DecideBid).
 
 // PriceInput este tot ce primește Price pentru un avanpost.
 type PriceInput struct {

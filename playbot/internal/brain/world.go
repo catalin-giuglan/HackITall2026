@@ -2,8 +2,8 @@ package brain
 
 import "github.com/hackathon/playbot/internal/client"
 
-// World este ce știm despre joc. Parte comună. E folosit dintr-o singură
-// gorutină (bucla din Runner), deci nu are nevoie de mutex.
+// World este ce știm despre joc. E folosit dintr-o singură gorutină (bucla din
+// Runner), deci nu are nevoie de mutex.
 type World struct {
 	// Fix pe durata unui joc.
 	MyName    string

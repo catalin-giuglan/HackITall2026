@@ -1,6 +1,6 @@
 package brain
 
-// Regula anti-descalificare. Parte comună; o folosește DecideBid.
+// Regula anti-descalificare; o folosește DecideBid.
 //
 // Fără niciun avanpost suntem descalificați. Celelalte echipe pot câștiga doar
 // atâtea runde câte locuri libere au. Dacă runde rămase sunt mai multe, restul

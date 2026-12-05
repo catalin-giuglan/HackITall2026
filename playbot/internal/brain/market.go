@@ -6,14 +6,10 @@ import (
 	"github.com/hackathon/playbot/internal/client"
 )
 
-// Adaptarea la cât plătesc ceilalți. Comparăm prețul de închidere al
+// Adaptarea la cât plătesc ceilalți. FOLOSITĂ DOAR DE VARIANTA B: în A și D
+// marketCap = 0, deci limita nu se schimbă. Comparăm prețul de închidere al
 // avanposturilor bune cu un reper fix (cât am da pe ele cu banii de la început)
-// și, dacă piața e scumpă, ridicăm limita pe cele bune.
-
-var (
-	marketCap        = 0.0 // cu cât putem ridica cel mult limita; 0 = oprit
-	marketMinQuality = 1.5 // ridicăm doar pe avanposturile de la calitatea asta în sus
-)
+// și, dacă piața e scumpă, ridicăm limita pe cele bune. Reglaje: settings.go.
 
 const (
 	marketQuality = 1.0 // la vânzările de la calitatea asta în sus ne uităm

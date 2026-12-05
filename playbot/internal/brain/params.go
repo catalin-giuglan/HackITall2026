@@ -9,9 +9,9 @@ import (
 )
 
 // Reglaje pentru probe, fără cod nou: --param nume=valoare la cmd/mybot.
-// Implicitele sunt în auction.go. Se schimbă doar la pornire, înainte de Run.
+// Implicitele sunt în settings.go. Se schimbă doar la pornire, înainte de Run.
 
-// auctionNumbers leagă numele din --param de valorile din auction.go.
+// auctionNumbers leagă numele din --param de valorile de licitație.
 // max = 0 înseamnă fără limită de sus.
 var auctionNumbers = map[string]struct {
 	value *float64
@@ -36,7 +36,7 @@ var auctionNumbers = map[string]struct {
 	"marketMinQuality":   {&marketMinQuality, 0},
 }
 
-// tradeNumbers sunt reglajele de prețuri (pricing.go).
+// tradeNumbers sunt reglajele cu virgulă pentru prețuri și contracte.
 var tradeNumbers = map[string]struct {
 	value    *float64
 	min, max float64
@@ -48,7 +48,7 @@ var tradeNumbers = map[string]struct {
 	"priceFactor":  {&priceFactor, 0.1, 10},
 }
 
-// tradeCounts sunt reglajele întregi de contracte (supply.go, runner.go).
+// tradeCounts sunt reglajele întregi de contracte.
 var tradeCounts = map[string]struct {
 	value *int64
 	min   int64

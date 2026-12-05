@@ -6,7 +6,8 @@ import (
 	"github.com/hackathon/playbot/internal/client"
 )
 
-// Calcule comune pentru preț, contracte și evaluare, ca să nu se contrazică.
+// Cererea. Calcule comune pentru preț, contracte și evaluare, ca să nu se
+// contrazică.
 
 // Valorile implicite ale serverului; API-ul nu le expune.
 const (

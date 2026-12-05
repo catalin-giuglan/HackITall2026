@@ -1,6 +1,3 @@
-// Măsurători pentru benchmark. Nimic de aici nu influențează deciziile; fără
-// Config.Metrics toate funcțiile ies imediat. Valorile „_est” sunt estimate din
-// stoc, restul sunt observate.
 package brain
 
 import (
@@ -11,6 +8,10 @@ import (
 
 	"github.com/hackathon/playbot/internal/client"
 )
+
+// Măsurători pentru benchmark. Nimic de aici nu influențează deciziile; fără
+// Config.Metrics toate funcțiile ies imediat. Valorile „_est” sunt estimate din
+// stoc, restul sunt observate.
 
 // RoundRecord este o rundă de licitație, în ordinea în care a venit.
 type RoundRecord struct {

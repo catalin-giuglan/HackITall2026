@@ -7,7 +7,7 @@ import (
 	"github.com/hackathon/playbot/internal/client"
 )
 
-// Ce știm despre locații. Parte comună.
+// Ce știm despre locații.
 //
 // Apartenența avanposturilor la zone poate veni din patru locuri:
 //   - GET /game/state (zones[].storeIds), înainte de licitație, pentru toate;

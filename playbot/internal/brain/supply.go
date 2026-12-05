@@ -8,17 +8,11 @@ import (
 	"github.com/hackathon/playbot/internal/client"
 )
 
-// Omul 2. Vezi PLAN_MODULE.md, secțiunea 4.
-
-// Se pot schimba la pornire cu --param (params.go).
-var (
-	minContractTicks int64 = 3   // sub atât contractul abia dacă livrează
-	topUpShare             = 0.1 // nu semnăm completări mai mici de 10% din vânzări
-	shortContract    int64 = 5   // cât scurtăm contractele când banii nu ajung
-
-	maxPremium        int64 = 6  // cât oferim cel mult peste prețul de listă
-	premiumDecayTicks int64 = 40 // după atâtea tick-uri fără blocaj, coborâm cu 1
-)
+// Contractele cu forajele. La fiecare tick, PlanContracts comandă pentru fiecare
+// avanpost diferența dintre cât vinde și cât acoperă deja contractele, de la cel
+// mai ieftin foraj cu loc. Dacă banii nu ajung, semnează contracte mai scurte.
+// Dacă toate forajele sunt pline, stă la coadă oferind puțin peste preț
+// (QueuePremiums). Reglajele sunt în settings.go.
 
 // QueuePremiums ține minte la ce foraje au rămas contracte în coadă. Serverul
 // servește coada după prețul oferit, descrescător, iar la preț egal pe cel venit

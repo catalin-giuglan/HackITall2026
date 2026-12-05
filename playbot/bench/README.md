@@ -31,7 +31,7 @@ Toate comenzile se dau din `playbot`.
 
 ## Reglaje de licitație fără cod nou
 
-`cmd/mybot` primește `--param nume=valoare`, de câte ori e nevoie. Fără el, botul decide ca `bot-v1`. Numele și implicitele sunt în `internal/brain/auction.go`; `qualityExponent` peste 1 face limita să crească mai repede cu calitatea (avanpostul mediu rămâne la fel).
+`cmd/mybot` primește `--param nume=valoare`, de câte ori e nevoie. Fără el, botul decide ca `bot-v1`. Numele și implicitele sunt în `internal/brain/settings.go`; `qualityExponent` peste 1 face limita să crească mai repede cu calitatea (avanpostul mediu rămâne la fel).
 
 ```powershell
 go run ./bench run --profil standard --variante "v1,curent:--param firstMinQuality=1.0" --paralel 2

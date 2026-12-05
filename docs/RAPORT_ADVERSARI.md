@@ -97,7 +97,7 @@ puterea; rularea arată că D merge corect la ritmul de concurs. Toate ofertele 
 | slăbiciune | când | cine profită | impact măsurat | cauza și locul | contramăsură |
 |---|---|---|---|---|---|
 | primul avanpost slab, cele foarte bune pierdute | orice hartă cu avanposturi mult peste medie | `premium`, `campion`, boți agresivi | în cele 20 de perechi de mai sus, A e în primele 7 în 9 meciuri, D în 16 | limită 30% × calitate, rezervă până la jumătate din cash, pași în ultimele 2 s: `internal/brain/auction.go` (`BidLimit`, `DecideBid`) | D |
-| al doilea avanpost prins greu | rivali care păstrează bani | aceiași | inclus în D, neizolat | `secondFraction` 0,25 și `secondMaxBetter` 0,4: `auction.go` | D |
+| al doilea avanpost prins greu | rivali care păstrează bani | aceiași | inclus în D, neizolat | `secondFraction` 0,25 și `secondMaxBetter` 0,4: `settings.go` | D |
 | oferta minimă ia un avanpost slab | nimeni nu licitează și marja e mică | cine așteaptă | `mustMinQuality=0.7` n-a ajutat | `safety.go`, `auction.go` | nedovedită |
 | aprovizionare insuficientă | foraje mici față de cerere | necunoscut | un singur meci, raft gol 50% | `supply.go` | de verificat |
 

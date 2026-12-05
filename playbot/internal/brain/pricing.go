@@ -2,19 +2,20 @@ package brain
 
 import "math"
 
-// Omul 1. Vezi PLAN_MODULE.md, secțiunea 3.
+// Prețul de vânzare. Doi pași, pentru fiecare avanpost, la fiecare tick:
+//
+//   - Price: prețul care aduce cel mai mult profit, (R + cost) / 2, coborât cu
+//     reducerea pentru concurență; ridicat dacă am rămâne fără marfă; niciodată
+//     sub cost.
+//   - Adapt: învățăm din vânzări. Corectăm prognoza cererii (α) și reducerea
+//     pentru concurență (a), după reputație.
+//
+// R este prețul la care nu mai cumpără nimeni (demand.go). Reglajele sunt în
+// settings.go.
 
 const (
 	minFactor = 0.5 // limitele corecției de cerere
 	maxFactor = 1.5
-)
-
-// Se pot schimba la pornire cu --param (params.go).
-var (
-	maxDiscount  = 0.15 // cât putem lăsa din preț pentru concurență
-	discountStep = 0.01
-	learnRate    = 0.2
-	priceFactor  = 1.0 // înmulțește prețul final de vânzare
 )
 
 // profitPrice este prețul cu profit maxim, redus pentru concurență.
