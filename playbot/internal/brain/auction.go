@@ -10,20 +10,21 @@ import (
 // Valori de reglat prin meciuri de probă. Sunt variabile doar ca să le putem
 // încerca cu --param (params.go); în timpul meciului nu se schimbă.
 var (
-	bidWindow         = 2 * time.Second // oferim doar aproape de final
-	firstFraction     = 0.30            // din cash, pentru primul avanpost mediu
-	secondFraction    = 0.25            // din cash rămas, pentru al doilea
-	desperateFraction = 0.60            // fără avanpost și fără marjă
-	maxQuality        = 2.0             // peste atât nu mai creștem limita
-	qualityExponent   = 1.0             // peste 1: limita crește mai repede cu calitatea
-	firstMinQuality   = 0.7             // sub atât nu merită primul loc
-	secondMinQuality  = 0.9             // sub atât nu merită al doilea
-	openingShare      = 0.5             // prima noastră ofertă, din limită
-	raiseShare        = 1.0 / 6         // pasul de supralicitare, din limită
-	poolSwing         = 0.25            // cât mută limita locul avanpostului între cele rămase
-	secondMaxBetter   = 0.4             // al doilea: nu dacă o parte mai mare din rest e mai bună
-	mustMinQuality    = 0.0             // cât timp avem răbdare, nu luăm sub atât doar de siguranță; 0 = fără răbdare
-	mustLastShare     = 0.5             // răbdarea se termină când rămâne această parte din runde
+	bidWindow          = 2 * time.Second // oferim doar aproape de final
+	firstFraction      = 0.30            // din cash, pentru primul avanpost mediu
+	secondFraction     = 0.25            // din cash rămas, pentru al doilea
+	desperateFraction  = 0.60            // fără avanpost și fără marjă
+	maxQuality         = 2.0             // peste atât nu mai creștem limita
+	qualityExponent    = 1.0             // peste 1: limita crește mai repede cu calitatea
+	firstMinQuality    = 0.7             // sub atât nu merită primul loc
+	secondMinQuality   = 0.9             // sub atât nu merită al doilea
+	openingShare       = 0.5             // prima noastră ofertă, din limită
+	raiseShare         = 1.0 / 6         // pasul de supralicitare, din limită
+	poolSwing          = 0.25            // cât mută limita locul avanpostului între cele rămase
+	secondMaxBetter    = 0.4             // al doilea: nu dacă o parte mai mare din rest e mai bună
+	mustMinQuality     = 0.0             // cât timp avem răbdare, nu luăm sub atât doar de siguranță; 0 = fără răbdare
+	mustLastShare      = 0.5             // răbdarea se termină când rămâne această parte din runde
+	desperateLastShare = 0.2             // cu răbdare, oferta disperată abia când rămâne această parte
 )
 
 // patient spune dacă, fără niciun avanpost, ne permitem să așteptăm unul mai
@@ -33,6 +34,18 @@ var (
 func patient(in AuctionInput) bool {
 	return mustMinQuality > 0 && in.MyStores == 0 && !in.Blind && in.TotalStores > 0 &&
 		float64(in.RoundsLeft) > mustLastShare*float64(in.TotalStores)
+}
+
+// holdDesperation amână oferta disperată când răbdarea e pornită. La sfârșitul
+// răbdării marja e deja negativă, iar fără amânare am deschide cu jumătate din
+// desperateFraction pe primul avanpost apărut, oricât de slab. Până atunci
+// rămâne oferta minimă din MustBid. Se folosește doar fără niciun avanpost.
+func holdDesperation(in AuctionInput) bool {
+	if patient(in) {
+		return true
+	}
+	return mustMinQuality > 0 && !in.Blind && in.TotalStores > 0 &&
+		float64(in.RoundsLeft) > desperateLastShare*float64(in.TotalStores)
 }
 
 // waiting spune că lăsăm runda asta să treacă, deși siguranța ar cere o ofertă.
@@ -53,7 +66,7 @@ func BidLimit(in AuctionInput) int64 {
 	if late {
 		minQuality = 0
 	}
-	if in.MyStores == 0 && in.Margin <= 0 && !patient(in) {
+	if in.MyStores == 0 && in.Margin <= 0 && !holdDesperation(in) {
 		return int64(float64(in.Cash) * desperateFraction)
 	}
 	if quality < minQuality {

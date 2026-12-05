@@ -17,19 +17,20 @@ var auctionNumbers = map[string]struct {
 	value *float64
 	max   float64
 }{
-	"firstFraction":     {&firstFraction, 1},
-	"secondFraction":    {&secondFraction, 1},
-	"desperateFraction": {&desperateFraction, 1},
-	"maxQuality":        {&maxQuality, 0},
-	"qualityExponent":   {&qualityExponent, 0},
-	"firstMinQuality":   {&firstMinQuality, 0},
-	"secondMinQuality":  {&secondMinQuality, 0},
-	"openingShare":      {&openingShare, 1},
-	"raiseShare":        {&raiseShare, 1},
-	"poolSwing":         {&poolSwing, 1},
-	"secondMaxBetter":   {&secondMaxBetter, 1},
-	"mustMinQuality":    {&mustMinQuality, 0},
-	"mustLastShare":     {&mustLastShare, 1},
+	"firstFraction":      {&firstFraction, 1},
+	"secondFraction":     {&secondFraction, 1},
+	"desperateFraction":  {&desperateFraction, 1},
+	"maxQuality":         {&maxQuality, 0},
+	"qualityExponent":    {&qualityExponent, 0},
+	"firstMinQuality":    {&firstMinQuality, 0},
+	"secondMinQuality":   {&secondMinQuality, 0},
+	"openingShare":       {&openingShare, 1},
+	"raiseShare":         {&raiseShare, 1},
+	"poolSwing":          {&poolSwing, 1},
+	"secondMaxBetter":    {&secondMaxBetter, 1},
+	"mustMinQuality":     {&mustMinQuality, 0},
+	"mustLastShare":      {&mustLastShare, 1},
+	"desperateLastShare": {&desperateLastShare, 1},
 }
 
 // tradeNumbers sunt reglajele de prețuri (pricing.go).
