@@ -203,6 +203,23 @@ Binarul p0-second-value (SHA-256 prefix 1b749e64854c) include parametrul secondP
 
 Toate cele 10 participări din cele două serii s-au calificat, fără tentative repetate pe avanpost. Pe 113, al doilea avanpost a avut calitate 2,60 și preț 48.526 la P0, față de 0,91 și 14.520 cu plafonul experimental. Pe 114, P0 a cumpărat două avanposturi, iar candidatul unul. Ordinea aleatorie și portofoliile diferite limitează inferența cauzală. În ambele perechi la 2 secunde, cash-ul economisit a coincis cu avere finală mai mică. Păstrăm secondProfitShare=0 și binarul P0 pentru concurs. Plafonul scalat din profitul estimat în 60 de tick-uri cere măsurare distinctă înainte de extrapolare la meciuri de 500 de tick-uri.
 
+## Candidatul local pentru concurs, 6 decembrie 2026
+
+Branch-ul local `bot-competition-main` pleacă de la `85271fa`. Fallback-ul `release-main-85271fa` are SHA-256 cu prefixul `c505d5c7d586`. Candidatul `release-main-startup` are prefixul `4d945c7aacff` și adaugă reîncercarea citirii echipei și hărții. Am reprodus oprirea codului original după un HTTP 503. Testele candidatului acoperă recuperarea după 503 și 502, oprirea la 401 și 403 și anularea contextului. Politica de joc rămâne cea din main cu experimentele dezactivate.
+
+Validarea locală a folosit 20 de echipe, 40 de avanposturi, 35 de tick-uri la 2 secunde, licitații de 2 secunde, buget de 100.000, contracte de cel mult 20 de tick-uri, latență injectată de 80 ms și întreruperi SSE la 45 de secunde.
+
+| Versiune | Hartă | Scor | Avanposturi | Tentative distincte | Contracte activate |
+|---|---:|---:|---:|---:|---:|
+| Fallback main | 103 | 133.991 | 2 | 9 | 6 |
+| Candidat | 101 | 98.232 | 2 | 13 | 10 |
+| Candidat | 102 | 91.051 | 1 | 7 | 3 |
+| Candidat | 103 | 89.075 | 1 | 8 | 5 |
+
+Toate cele patru meciuri jucate s-au încheiat cu calificare, fără oferte repetate sau tick-uri ratate. Candidatul a avut câte trei întreruperi SSE pe hartă. Harta 102 a fost reluată cu același seed după ce serverul local a întâlnit un port ocupat. Pe harta 101, p95 de la tick la ultima cerere a fost 3,06 s în lotul paralel. Comparația scorurilor nu izolează startup-ul, deoarece licitațiile au avut ordine aleatorii și portofolii diferite.
+
+Rapoarte locale în `playbot/bench/results`: `20261206-002355-standard-puternic` pentru fallback, `20261206-002550-standard-puternic` pentru candidat și `20261206-002758-standard-puternic` pentru reluarea hărții 102. Binarele se află în `playbot/bench/baselines`, sub numele versiunilor. Setări recomandate: `--contract-dur 20`, `--playing-ticks` din configurația organizatorilor și valorile implicite ale strategiei. Verificați adresa serverului dacă pornirea continuă să reîncerce.
+
 ## Ipoteze de testat
 
 Euristicile și direcția Python/simulator/RL din docs/PLAN_BOT.md și docs/RESEARCH_BOT.md sunt propuneri. Validează beneficiul și costul cu măsurători înainte de schimbarea arhitecturii. Nu presupune că harta Default, bugetul sau durata locală sunt garantate la finală.
