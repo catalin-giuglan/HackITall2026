@@ -21,8 +21,10 @@ const (
 	decisionPeriod  = 200 * time.Millisecond // cât de des revedem licitația
 	defaultCooldown = 500 * time.Millisecond // dacă serverul nu o spune
 	cooldownMargin  = 100 * time.Millisecond // peste pauza serverului dintre oferte
-	stuckQueueTicks = 3                      // după atât anulăm un contract rămas în coadă
 )
+
+// Se poate schimba la pornire cu --param (params.go).
+var stuckQueueTicks int64 = 3 // după atât anulăm un contract rămas în coadă
 
 // Config sunt valorile pe care nu le putem citi de la server.
 type Config struct {
@@ -99,7 +101,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	r.loaded = false // o recitim la primul eveniment al jocului
 	r.blind = r.World.Map.Phase == "AUCTION"
 	r.decidedTick, r.marketTick = -1, -1
-	r.maxDuration = max(r.Config.ContractDuration, minContractTicks)
+	r.maxDuration = max(r.Config.ContractDuration, int(minContractTicks))
 	r.stores = make(map[int64]*storeMemory)
 	r.track = newTracker()
 	defer r.finishMetrics()

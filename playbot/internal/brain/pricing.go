@@ -5,11 +5,16 @@ import "math"
 // Omul 1. Vezi PLAN_MODULE.md, secțiunea 3.
 
 const (
+	minFactor = 0.5 // limitele corecției de cerere
+	maxFactor = 1.5
+)
+
+// Se pot schimba la pornire cu --param (params.go).
+var (
 	maxDiscount  = 0.15 // cât putem lăsa din preț pentru concurență
 	discountStep = 0.01
-	minFactor    = 0.5 // limitele corecției de cerere
-	maxFactor    = 1.5
 	learnRate    = 0.2
+	priceFactor  = 1.0 // înmulțește prețul final de vânzare
 )
 
 // profitPrice este prețul cu profit maxim, redus pentru concurență.
@@ -37,7 +42,7 @@ func Price(in PriceInput) int64 {
 		stock = math.Min(stock, float64(in.Capacity))
 	}
 	price := math.Max(profitPrice(in.R, in.UnitCost, in.State.Discount), in.R*(1-stock/maxDemand))
-	return max(1, int64(math.Ceil(math.Max(price, in.UnitCost))))
+	return max(1, int64(math.Ceil(math.Max(price, in.UnitCost)*priceFactor)))
 }
 
 // Adapt întoarce corecțiile noi după ce am văzut un tick.

@@ -10,13 +10,14 @@ import (
 
 // Omul 2. Vezi PLAN_MODULE.md, secțiunea 4.
 
-const (
-	minContractTicks = 3   // sub atât contractul abia dacă livrează
-	topUpShare       = 0.1 // nu semnăm completări mai mici de 10% din vânzări
-	shortContract    = 5   // cât scurtăm contractele când banii nu ajung
+// Se pot schimba la pornire cu --param (params.go).
+var (
+	minContractTicks int64 = 3   // sub atât contractul abia dacă livrează
+	topUpShare             = 0.1 // nu semnăm completări mai mici de 10% din vânzări
+	shortContract    int64 = 5   // cât scurtăm contractele când banii nu ajung
 
-	maxPremium        = 6  // cât oferim cel mult peste prețul de listă
-	premiumDecayTicks = 40 // după atâtea tick-uri fără blocaj, coborâm cu 1
+	maxPremium        int64 = 6  // cât oferim cel mult peste prețul de listă
+	premiumDecayTicks int64 = 40 // după atâtea tick-uri fără blocaj, coborâm cu 1
 )
 
 // QueuePremiums ține minte la ce foraje au rămas contracte în coadă. Serverul

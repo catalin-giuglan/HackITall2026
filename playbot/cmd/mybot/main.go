@@ -43,7 +43,7 @@ func main() {
 	cpuProfile := flag.String("cpuprofile", "", "profil de procesor pentru go tool pprof")
 	traceFile := flag.String("trace", "", "urmă de execuție pentru go tool trace")
 	var overrides []string
-	flag.Func("param", "reglaj de licitație nume=valoare, se poate repeta: "+
+	flag.Func("param", "reglaj nume=valoare, se poate repeta: "+
 		strings.Join(brain.AuctionParamNames(), ", "), func(spec string) error {
 		overrides = append(overrides, spec)
 		return brain.SetAuctionParam(spec)

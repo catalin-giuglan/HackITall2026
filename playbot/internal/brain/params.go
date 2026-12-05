@@ -30,17 +30,70 @@ var auctionNumbers = map[string]struct {
 	"secondMaxBetter":   {&secondMaxBetter, 1},
 }
 
-// AuctionParamNames întoarce numele acceptate de SetAuctionParam.
+// tradeNumbers sunt reglajele de prețuri (pricing.go).
+var tradeNumbers = map[string]struct {
+	value    *float64
+	min, max float64
+}{
+	"maxDiscount":  {&maxDiscount, 0, 1},
+	"discountStep": {&discountStep, 0, 1},
+	"learnRate":    {&learnRate, 0, 1},
+	"topUpShare":   {&topUpShare, 0, 1},
+	"priceFactor":  {&priceFactor, 0.1, 10},
+}
+
+// tradeCounts sunt reglajele întregi de contracte (supply.go, runner.go).
+var tradeCounts = map[string]struct {
+	value *int64
+	min   int64
+}{
+	"maxPremium":        {&maxPremium, 0},
+	"premiumDecayTicks": {&premiumDecayTicks, 1},
+	"shortContract":     {&shortContract, 1},
+	"minContractTicks":  {&minContractTicks, 2}, // costul pe unitate împarte la d-1
+	"stuckQueueTicks":   {&stuckQueueTicks, 1},
+}
+
+// setTradeParam schimbă un reglaj de contracte sau prețuri; found = numele există.
+func setTradeParam(name, text string) (found bool, err error) {
+	bad := fmt.Errorf("valoare greșită pentru %s: %q", name, text)
+	if p, ok := tradeNumbers[name]; ok {
+		v, err := strconv.ParseFloat(text, 64)
+		if err != nil || !(v >= p.min && v <= p.max) {
+			return true, bad
+		}
+		*p.value = v
+		return true, nil
+	}
+	if p, ok := tradeCounts[name]; ok {
+		v, err := strconv.ParseInt(text, 10, 64)
+		if err != nil || v < p.min || v > 1e9 {
+			return true, bad
+		}
+		*p.value = v
+		return true, nil
+	}
+	return false, nil
+}
+
+// AuctionParamNames întoarce numele acceptate de SetAuctionParam: licitație,
+// contracte și prețuri.
 func AuctionParamNames() []string {
 	names := []string{"bidWindow"}
 	for name := range auctionNumbers {
+		names = append(names, name)
+	}
+	for name := range tradeNumbers {
+		names = append(names, name)
+	}
+	for name := range tradeCounts {
 		names = append(names, name)
 	}
 	slices.Sort(names)
 	return names
 }
 
-// SetAuctionParam schimbă o valoare a licitației dintr-un text "nume=valoare".
+// SetAuctionParam schimbă un reglaj dintr-un text "nume=valoare".
 func SetAuctionParam(spec string) error {
 	name, text, ok := strings.Cut(spec, "=")
 	if !ok {
@@ -53,6 +106,9 @@ func SetAuctionParam(spec string) error {
 		}
 		bidWindow = d
 		return nil
+	}
+	if found, err := setTradeParam(name, text); found {
+		return err
 	}
 	p, ok := auctionNumbers[name]
 	if !ok {
