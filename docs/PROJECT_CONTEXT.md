@@ -72,6 +72,20 @@ Un meci de probă cu 80 ms întârziere și fluxul tăiat la 20 s (6 echipe): de
 
 Limite: adversarii sunt profiluri de test, ordinea licitației nu se poate fixa, rețeaua reală și `-race` (cere compilator C) nu sunt testate.
 
+## Concluzii din benchmarkul `rapid-puternic`, 5 decembrie 2026
+
+- În rularea `20261205-113304-rapid-puternic`, snapshotul candidatului `v1` provine din `84356ea`, iar adversarii puternici au folosit implementarea locală de atunci. Meciul a avut 20 de echipe, 40 de avanposturi, harta cu seed 0, 60 de tick-uri la 500 ms și licitații de 3 secunde. Candidatul a terminat pe locul 2, cu 219.723 puncte și 2 avanposturi.
+- Logul botului arată 15 oferte acceptate pentru 12 avanposturi. Avanposturile 19 și 14 au fost câștigate cu a doua ofertă acceptată, la 19.950 și 24.825. Avanpostul 27 a avut și el două oferte acceptate. Calificarea sub regula ofertei unice trebuie verificată separat. După blocarea unei a doua trimiteri, comparăm valoarea primei oferte și rezerva de capital cu regula aplicată.
+- Aprovizionarea a înregistrat 27 de contracte, 4 anulări, pierderi din anulări estimate la 8.747 și 13 instantanee cu raftul gol din 118. Instantaneele indică lipsa stocului la acel moment. Cererea neservită nu este publicată. Comparația pentru aprovizionare urmărește activarea, costul efectiv, stocul și scorul.
+- Calculul pe tick a avut p95 de 1,44 ms, iar de la tick la ultima cerere p95 a fost 50,15 ms. Rularea locală a avut 6 răspunsuri `BID_TOO_LOW`, zero oferte expirate și zero tick-uri fără decizie. Prioritatea tehnică este verificarea licitației cu latență și întreruperi SSE. Pentru concluzii de concurs repetăm pe mai multe hărți, la 2 secunde pe tick, cu versiuni și configurații înregistrate.
+- Pe baza `68a38df`, corecția locală notează tentativa înainte de `POST /auction/bid`. În același proces, un răspuns pierdut, o ofertă respinsă sau reemiterea evenimentelor SSE nu permit o a doua trimitere pentru același `roundId`. Testul din audit care producea a doua ofertă trece după corecție. Suma și momentul primei oferte sunt neschimbate. Calificarea și scorul cu această regulă trebuie remăsurate, iar repornirea procesului nu recuperează evidența tentativelor.
+
+## Prima ofertă pe `hack-sap-day2`, 5 decembrie 2026
+
+- `openingShare` stabilește ținta minimă a primei oferte inclusiv când există o ofertă rivală mică. Suma respectă plafonul de evaluare și rezerva estimată pentru aprovizionare. Rezerva se aplică și în urgență și pe calea ofertei minime. Valoarea implicită rămâne `0.5`.
+- În benchmarkul `20261205-124824-rapid-puternic` am rulat același binar cu `0.5` și `0.75`. Scenariul a avut 20 de echipe, 40 de avanposturi, harta cu seed 0, 30 de tick-uri la 2 secunde, licitații de 2 secunde și buget de 100.000. Ambele variante s-au calificat cu 2 avanposturi. Logurile arată 17, respectiv 9 trimiteri, fiecare pentru un avanpost distinct.
+- Cu `0.5` scorul a fost 166.240, iar soldul după licitații 81.820. Cu `0.75` scorul a fost 148.701, iar soldul după licitații 56.469. Este o singură pereche de meciuri separate, cu ordine de licitație aleatorii. Rezultatul susține păstrarea lui `0.5` ca reper până la comparații suplimentare, fără a stabili o diferență generală de performanță.
+
 ## Ipoteze de testat
 
 Euristicile și direcția Python/simulator/RL din docs/PLAN_BOT.md și docs/RESEARCH_BOT.md sunt propuneri. Validează beneficiul și costul cu măsurători înainte de schimbarea arhitecturii. Nu presupune că harta Default, bugetul sau durata locală sunt garantate la finală.

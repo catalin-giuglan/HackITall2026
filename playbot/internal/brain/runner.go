@@ -55,8 +55,9 @@ type Runner struct {
 	clockOffset time.Duration // ceasul nostru minus al serverului, plus întârzierea
 	haveOffset  bool
 	lastBid     time.Time
-	rounds      int  // câte runde am văzut deschise
-	luck        Luck // abaterea rundei curente
+	bidAttempts map[int64]struct{} // runde pentru care am încercat deja să trimitem o ofertă
+	rounds      int                // câte runde am văzut deschise
+	luck        Luck               // abaterea rundei curente
 	// blind: am pierdut runde (pornire sau reconectare în plină licitație), deci
 	// nu știm câte au rămas nevândute și marja de siguranță e prea optimistă.
 	blind bool
@@ -270,6 +271,9 @@ func (r *Runner) onAuction(ctx context.Context) {
 	if round == nil || r.World.Phase != "AUCTION" || time.Since(r.lastBid) < bidPause(r.World.Map.Settings) {
 		return
 	}
+	if _, attempted := r.bidAttempts[round.RoundId]; attempted {
+		return
+	}
 	started := time.Now()
 	in := r.auctionInput(*round)
 	amount, ok := DecideBid(in)
@@ -277,6 +281,12 @@ func (r *Runner) onAuction(ctx context.Context) {
 	if !ok {
 		return
 	}
+	// Marcăm înainte de POST: serverul poate înregistra oferta chiar dacă
+	// răspunsul se pierde. Evenimentele SSE nu resetează această evidență.
+	if r.bidAttempts == nil {
+		r.bidAttempts = make(map[int64]struct{})
+	}
+	r.bidAttempts[round.RoundId] = struct{}{}
 	r.lastBid = time.Now()
 	c, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
