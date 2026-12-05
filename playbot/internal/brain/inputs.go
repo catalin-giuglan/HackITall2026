@@ -73,6 +73,7 @@ type AuctionInput struct {
 	TotalStores int
 	Margin      int  // SafetyMargin (safety.go)
 	MustBid     bool // runda nu are voie să rămână fără ofertă
+	Blind       bool // am pierdut runde: RoundsLeft și Margin nu sunt de încredere
 	Rivals      []Rival
 	Settings    AuctionSettings
 	Pool        Pool // ce urmează la licitație (pool.go)
