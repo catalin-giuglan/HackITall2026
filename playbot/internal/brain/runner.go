@@ -17,10 +17,11 @@ import (
 // Runner leagă lumea de funcțiile de decizie și trimite cererile. Parte comună.
 
 const (
-	requestTimeout  = 3 * time.Second
-	decisionPeriod  = 200 * time.Millisecond // cât de des revedem licitația
-	defaultCooldown = 500 * time.Millisecond // dacă serverul nu o spune
-	cooldownMargin  = 100 * time.Millisecond // peste pauza serverului dintre oferte
+	requestTimeout    = 3 * time.Second
+	startupRetryDelay = time.Second
+	decisionPeriod    = 200 * time.Millisecond // cât de des revedem licitația
+	defaultCooldown   = 500 * time.Millisecond // dacă serverul nu o spune
+	cooldownMargin    = 100 * time.Millisecond // peste pauza serverului dintre oferte
 )
 
 // Se poate schimba la pornire cu --param (params.go).
@@ -91,14 +92,8 @@ type pendingContract struct {
 
 // Run consumă evenimentele până la finalul meciului sau până la anularea ctx.
 func (r *Runner) Run(ctx context.Context) error {
-	c, cancel := context.WithTimeout(ctx, requestTimeout)
-	defer cancel()
-	me, err := r.Client.GetMe(c)
+	me, err := r.connect(ctx)
 	if err != nil {
-		return err
-	}
-	r.World.MyName, r.World.Cash = me.TeamName, me.Balance
-	if err := r.loadMap(ctx); err != nil {
 		return err
 	}
 	r.loaded = false // o recitim la primul eveniment al jocului
@@ -130,6 +125,38 @@ func (r *Runner) Run(ctx context.Context) error {
 			if r.measuredHandle(ctx, ev, len(events)) {
 				return nil
 			}
+		}
+	}
+}
+
+var startupKeyRefused = regexp.MustCompile(`^GET /[^ ]+: HTTP (401|403) `)
+
+func (r *Runner) connect(ctx context.Context) (*client.TeamInfo, error) {
+	for attempt := 1; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		requestCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+		me, err := r.Client.GetMe(requestCtx)
+		cancel()
+		if err == nil {
+			r.World.MyName, r.World.Cash = me.TeamName, me.Balance
+			err = r.loadMap(ctx)
+		}
+		if err == nil {
+			return me, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if startupKeyRefused.MatchString(err.Error()) {
+			return nil, err
+		}
+		slog.Warn("pornire eșuată, reîncercăm", "incercare", attempt, "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(startupRetryDelay):
 		}
 	}
 }
