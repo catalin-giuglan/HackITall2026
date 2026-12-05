@@ -29,6 +29,7 @@ type Event struct {
 // It reconnects automatically if the connection drops.
 // The channel is closed when ctx is cancelled.
 func (c *Client) StreamEvents(ctx context.Context) <-chan Event {
+	c.latestTick.Store(0)
 	// Make a buffered channel so the SSE goroutine never blocks on send
 	ch := make(chan Event, 256)
 
@@ -145,6 +146,9 @@ func (c *Client) readStream(parent context.Context, ch chan<- Event) error {
 				continue
 			}
 			ev.Received = time.Now()
+			if tick := ev.Tick; tick != nil && (tick.Phase == "PLAYING" || tick.Phase == "FINISHED") && tick.Tick > c.latestTick.Load() {
+				c.latestTick.Store(tick.Tick)
+			}
 			// Non-blocking send: if the channel is full, drop the event.
 			// This prevents the SSE goroutine from backing up if strategy is slow.
 			select {

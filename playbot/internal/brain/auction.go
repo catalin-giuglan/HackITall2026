@@ -18,8 +18,10 @@ var (
 	qualityExponent    = 1.0             // peste 1: limita crește mai repede cu calitatea
 	firstMinQuality    = 0.7             // sub atât nu merită primul loc
 	secondMinQuality   = 0.9             // sub atât nu merită al doilea
-	openingShare       = 0.5             // prima noastră ofertă, din limită
-	raiseShare         = 1.0 / 6         // pasul de supralicitare, din limită
+	openingShare       = 0.5             // ținta minimă a ofertei, ca fracție din limită
+	secondOpeningShare = 0.0             // ținta experimentală pentru un al doilea avanpost bun
+	secondProfitShare  = 0.0             // partea din profitul marginal care poate fi plătită la licitație
+	raiseShare         = 1.0 / 6         // pasul peste oferta rivalului, din limită
 	poolSwing          = 0.25            // cât mută limita locul avanpostului între cele rămase
 	secondMaxBetter    = 0.4             // al doilea: nu dacă o parte mai mare din rest e mai bună
 	mustMinQuality     = 0.0             // cât timp avem răbdare, nu luăm sub atât doar de siguranță; 0 = fără răbdare
@@ -67,7 +69,7 @@ func BidLimit(in AuctionInput) int64 {
 		minQuality = 0
 	}
 	if in.MyStores == 0 && in.Margin <= 0 && !holdDesperation(in) {
-		return int64(float64(in.Cash) * desperateFraction)
+		return max(0, min(int64(float64(in.Cash)*desperateFraction), auctionBudget(in)))
 	}
 	if quality < minQuality {
 		return 0
@@ -82,14 +84,29 @@ func BidLimit(in AuctionInput) int64 {
 		fraction *= 1 + poolSwing*(1-2*better)
 	}
 
-	// Păstrăm bani de un contract pentru fiecare avanpost, dar cel mult jumătate.
+	limit := int64(float64(in.Cash) * fraction * math.Pow(quality, qualityExponent))
+	return max(0, min(limit, auctionBudget(in)))
+}
+
+// auctionBudget păstrează bani de un contract pentru fiecare avanpost, în limita a jumătate din sold.
+func auctionBudget(in AuctionInput) int64 {
+	cash := max(0, in.Cash)
 	reserve := int64(in.Estimate.ContractCost) * int64(in.MyStores+1)
 	if reserve <= 0 {
-		reserve = in.Cash / 4
+		reserve = cash / 4
 	}
-	reserve = min(reserve, in.Cash/2)
-	limit := int64(float64(in.Cash) * fraction * math.Pow(quality, qualityExponent))
-	return max(0, min(limit, in.Cash-reserve))
+	return cash - min(reserve, cash/2)
+}
+
+func secondProfitCap(in AuctionInput) (int64, bool) {
+	if secondProfitShare == 0 || in.MyStores != 1 || !in.SecondMarginalValueKnown {
+		return 0, false
+	}
+	cap := max(0, in.SecondMarginalValue*secondProfitShare)
+	if cap >= float64(math.MaxInt64) {
+		return math.MaxInt64, true
+	}
+	return int64(cap), true
 }
 
 // competition spune dacă mai poate licita vreun rival și cât are cel mai bogat.
@@ -127,34 +144,44 @@ func DecideBid(in AuctionInput) (amount int64, ok bool) {
 	}
 
 	minBid := max(in.Settings.MinBid, 1)
+	budget := auctionBudget(in)
+	if in.Settings.MaxBid > 0 {
+		budget = min(budget, in.Settings.MaxBid)
+	}
+	if cap, ok := secondProfitCap(in); ok {
+		budget = min(budget, cap)
+	}
+	if minBid > budget || high >= budget {
+		return 0, false
+	}
+
 	contested, richest := competition(in)
 	if !contested && high == 0 {
-		return minBid, minBid <= in.Cash // nu mai are cine concura
+		return minBid, true // nu mai are cine concura
 	}
 
 	limit := BidLimit(in)
-	spread := 1 + in.Luck.Amount // nu poate trece peste limită
-	if high == 0 {
-		amount = max(minBid, min(limit, int64(float64(limit)*openingShare*spread)))
-	} else {
-		amount = high + max(1, int64(float64(limit)*raiseShare*spread))
-		if amount > limit && limit > high {
-			amount = limit
-		}
-	}
-	if richest > 0 { // peste ce are cel mai bogat rival n-are rost
-		amount = min(amount, max(richest+1, high+1, minBid))
-	}
-	if in.Settings.MaxBid > 0 {
-		amount = min(amount, in.Settings.MaxBid)
-	}
-
-	if amount > limit || amount <= high || amount > in.Cash {
-		// Regula anti-descalificare: runda nu rămâne fără ofertă.
+	ceiling := min(limit, budget)
+	if minBid > ceiling || high >= ceiling {
+		// Păstrăm oferta minimă de calificare dacă runda e încă liberă.
 		if in.MustBid && high == 0 && !waiting(in) {
-			return minBid, minBid <= in.Cash
+			return minBid, true
 		}
 		return 0, false
 	}
-	return amount, true
+
+	spread := 1 + in.Luck.Amount
+	share := openingShare
+	if in.MyStores == 1 && in.Estimate.Quality >= secondMinQuality {
+		share = max(share, secondOpeningShare)
+	}
+	amount = max(minBid, int64(float64(limit)*share*spread))
+	if high > 0 {
+		step := max(1, int64(float64(limit)*raiseShare*spread))
+		amount = max(amount, high+min(step, ceiling-high))
+	}
+	if richest > 0 && richest < ceiling {
+		amount = min(amount, max(richest+1, high+1, minBid))
+	}
+	return min(amount, ceiling), true
 }

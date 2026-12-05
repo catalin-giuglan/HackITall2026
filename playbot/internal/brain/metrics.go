@@ -7,6 +7,7 @@ import (
 	"context"
 	"math"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/hackathon/playbot/internal/client"
@@ -14,18 +15,20 @@ import (
 
 // RoundRecord este o rundă de licitație, în ordinea în care a venit.
 type RoundRecord struct {
-	Round    int64   `json:"round"`
-	Store    string  `json:"store"`
-	Quality  float64 `json:"quality"`
-	Limit    int64   `json:"limit"`
-	Margin   int     `json:"margin"`
-	MustBid  bool    `json:"mustBid"`
-	MyStores int     `json:"myStores"` // câte aveam la deschidere
-	Bids     int     `json:"bids"`
-	Winner   string  `json:"winner"`
-	Price    int64   `json:"price"`
-	Outcome  string  `json:"outcome"`
-	Won      bool    `json:"won"`
+	Round               int64    `json:"round"`
+	Store               string   `json:"store"`
+	Quality             float64  `json:"quality"`
+	Limit               int64    `json:"limit"`
+	Margin              int      `json:"margin"`
+	MustBid             bool     `json:"mustBid"`
+	MyStores            int      `json:"myStores"` // câte aveam la deschidere
+	Bids                int      `json:"bids"`
+	Winner              string   `json:"winner"`
+	Price               int64    `json:"price"`
+	Outcome             string   `json:"outcome"`
+	Won                 bool     `json:"won"`
+	SecondMarginalValue *float64 `json:"secondMarginalValue,omitempty"`
+	SecondProfitCap     *int64   `json:"secondProfitCap,omitempty"`
 }
 
 // StoreRecord rezumă tranzacționarea unui avanpost de-al nostru.
@@ -139,9 +142,14 @@ func (r *Runner) observeRoundOpen(a client.AuctionEvent, in AuctionInput) {
 		return
 	}
 	r.track.current = a.RoundId
-	r.track.rounds[a.RoundId] = &RoundRecord{Round: a.RoundId, Store: a.StoreName,
+	record := &RoundRecord{Round: a.RoundId, Store: a.StoreName,
 		Quality: math.Round(in.Estimate.Quality*100) / 100, Limit: BidLimit(in), Margin: in.Margin,
 		MustBid: in.MustBid, MyStores: in.MyStores}
+	if cap, active := secondProfitCap(in); active {
+		record.SecondMarginalValue = &in.SecondMarginalValue
+		record.SecondProfitCap = &cap
+	}
+	r.track.rounds[a.RoundId] = record
 }
 
 func (r *Runner) observeRoundClosed(a client.AuctionEvent) {
@@ -203,6 +211,7 @@ func (r *Runner) observeSubmit(request client.ContractRequest, err error) {
 	}
 	cost, premium := r.contractCost(request.SupplierId, request.QuantityPerTick, request.OfferedPrice, request.DurationTicks)
 	m.Add("contracts.submitted", 1)
+	m.Add("contracts.duration_ticks."+strconv.Itoa(request.DurationTicks), 1)
 	m.Add("contracts.cost_submitted", cost)
 	m.Add("contracts.units_ordered", int64(request.QuantityPerTick*request.DurationTicks))
 	m.Add("contracts.premium", premium)

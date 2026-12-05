@@ -55,18 +55,21 @@ type Runner struct {
 	clockOffset time.Duration // ceasul nostru minus al serverului, plus întârzierea
 	haveOffset  bool
 	lastBid     time.Time
-	rounds      int  // câte runde am văzut deschise
-	luck        Luck // abaterea rundei curente
+	bidAttempts map[int64]struct{} // runde pentru care am încercat deja să trimitem o ofertă
+	rounds      int                // câte runde am văzut deschise
+	luck        Luck               // abaterea rundei curente
 	// blind: am pierdut runde (pornire sau reconectare în plină licitație), deci
 	// nu știm câte au rămas nevândute și marja de siguranță e prea optimistă.
 	blind bool
 
 	// Tranzacționare.
-	marketTick int64 // tick-ul pentru care am primit stocul
-	stores     map[int64]*storeMemory
-	pending    []pendingContract // trimise, încă nevăzute în instantaneu
-	queue      QueuePremiums     // unde trebuie să oferim peste prețul de listă
-	csv        *csv.Writer
+	marketTick         int64 // tick-ul pentru care am primit stocul
+	stores             map[int64]*storeMemory
+	pending            []pendingContract // trimise, încă nevăzute în instantaneu
+	confirmedCancelled map[int64]struct{}
+	procurement        ProcurementState
+	queue              QueuePremiums // unde trebuie să oferim peste prețul de listă
+	csv                *csv.Writer
 
 	track tracker // doar pentru măsurători (metrics.go)
 }
@@ -101,7 +104,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	r.loaded = false // o recitim la primul eveniment al jocului
 	r.blind = r.World.Map.Phase == "AUCTION"
 	r.decidedTick, r.marketTick = -1, -1
-	r.maxDuration = max(r.Config.ContractDuration, int(minContractTicks))
+	r.maxDuration = max(r.Config.ContractDuration, 2)
 	r.stores = make(map[int64]*storeMemory)
 	r.track = newTracker()
 	defer r.finishMetrics()
@@ -236,17 +239,13 @@ func bidPause(settings AuctionSettings) time.Duration {
 func (r *Runner) auctionInput(a client.AuctionEvent) AuctionInput {
 	m := r.World.Map
 	mine := r.World.myStores()
-	ticks := r.Config.PlayingTicks
-	if ticks <= 0 {
-		ticks = 600
-	}
-	params := ValuationParams{ContractDuration: r.maxDuration, PlayingTicks: ticks}
+	params := ValuationParams{ContractDuration: r.maxDuration, PlayingTicks: r.Config.PlayingTicks}
 	estimate := EstimateOutpost(m, a.StoreName, params)
 	var pool Pool
 	if !r.Config.IgnorePool {
 		pool = RemainingPool(m, estimate, params)
 	}
-	return AuctionInput{
+	in := AuctionInput{
 		Round:       a,
 		Estimate:    estimate,
 		Pool:        pool,
@@ -263,12 +262,25 @@ func (r *Runner) auctionInput(a client.AuctionEvent) AuctionInput {
 		Rivals:      r.World.rivals(),
 		Settings:    m.Settings,
 	}
+	if secondProfitShare > 0 && mine == 1 && params.PlayingTicks > 0 && r.World.MyName != "" {
+		for _, o := range m.Outposts {
+			// While auctioning, only syncOwners initializes memory for a REST-confirmed store.
+			if o.Owner == r.World.MyName && r.stores[o.ID] != nil {
+				in.SecondMarginalValue, in.SecondMarginalValueKnown = estimateSecondMarginalValue(m, o, m.Outposts[a.StoreName], params)
+				break
+			}
+		}
+	}
+	return in
 }
 
 // onAuction rulează cât timp o rundă este deschisă.
 func (r *Runner) onAuction(ctx context.Context) {
 	round := r.World.Round
 	if round == nil || r.World.Phase != "AUCTION" || time.Since(r.lastBid) < bidPause(r.World.Map.Settings) {
+		return
+	}
+	if _, attempted := r.bidAttempts[round.RoundId]; attempted {
 		return
 	}
 	started := time.Now()
@@ -278,8 +290,14 @@ func (r *Runner) onAuction(ctx context.Context) {
 	if !ok {
 		return
 	}
+	// Serverul poate înregistra oferta chiar dacă răspunsul se pierde.
+	if r.bidAttempts == nil {
+		r.bidAttempts = make(map[int64]struct{})
+	}
+	r.bidAttempts[round.RoundId] = struct{}{}
 	r.lastBid = time.Now()
-	c, cancel := context.WithTimeout(ctx, requestTimeout)
+	deadline := time.UnixMilli(round.EndsAtEpochMs).Add(r.clockOffset)
+	c, cancel := context.WithTimeout(ctx, min(requestTimeout, deadline.Sub(r.lastBid)))
 	defer cancel()
 	err := r.Client.PlaceBid(c, round.RoundId, amount)
 	// Cât durează dus-întors și cât mai era la trimitere: pe rețeaua de la
@@ -389,19 +407,21 @@ func (r *Runner) memory(storeID int64) *storeMemory {
 	return m
 }
 
-func (r *Runner) setPrice(ctx context.Context, storeID int64, m *storeMemory, k sku, price int64) {
+// setPrice returns the last positive price acknowledged for this product.
+func (r *Runner) setPrice(ctx context.Context, storeID int64, m *storeMemory, k sku, price int64) int64 {
 	key := k.category + ":" + k.tier
-	if price <= 0 || m.prices[key] == price {
-		return
+	if price <= 0 || m.prices[key] == price || r.procurementTickIsOld() {
+		return m.prices[key]
 	}
 	c, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 	err := r.Client.SetPricing(c, storeID, client.PricingRequest{ProductCategory: k.category, QualityTier: k.tier, Price: price})
 	if err != nil {
 		slog.Warn("preț respins", "avanpost", storeID, "pret", price, "err", err)
-		return
+		return m.prices[key]
 	}
 	m.prices[key] = price
+	return price
 }
 
 // contracts întoarce contractele din instantaneu plus cele abia trimise.
@@ -434,6 +454,10 @@ func (r *Runner) contracts() []client.ContractState {
 // și de la sosirea tick-ului până la ultima cerere.
 func (r *Runner) timedPlayingTick(ctx context.Context) {
 	m := r.Config.Metrics
+	if r.procurementTickIsOld() {
+		m.Add("procurement.stale_ticks", 1)
+		return
+	}
 	if m == nil {
 		r.onPlayingTick(ctx)
 		return
@@ -452,9 +476,19 @@ func (r *Runner) timedPlayingTick(ctx context.Context) {
 	}
 }
 
+// SSE can be ahead of the decision loop when a REST request blocks it.
+func (r *Runner) procurementTickIsOld() bool {
+	return procurementMode != 0 && r.World.Phase == "PLAYING" && r.Client.LatestGameplayTick() > r.World.Tick
+}
+
 // onPlayingTick rulează o dată pe tick în PLAYING.
 func (r *Runner) onPlayingTick(ctx context.Context) {
 	w := &r.World
+	// Recover queued capital before slower price and supply operations.
+	r.cancelStuck(ctx)
+	if r.procurementTickIsOld() {
+		return
+	}
 	// După o (re)conectare, zonele vin abia la tick-ul următor; fără ele cererea
 	// ar ieși zero și am pune un preț la care nu cumpără nimeni.
 	if len(w.Stores) == 0 || len(w.Zones) == 0 {
@@ -462,11 +496,12 @@ func (r *Runner) onPlayingTick(ctx context.Context) {
 		return
 	}
 	c, cancel := context.WithTimeout(ctx, requestTimeout)
-	if fresh, err := r.Client.GetSuppliers(c); err == nil {
+	fresh, supplierErr := r.Client.GetSuppliers(c)
+	if supplierErr == nil {
 		w.Suppliers = fresh // pentru capacitatea ocupată
 	}
 	cancel()
-	if len(w.Suppliers) == 0 {
+	if len(w.Suppliers) == 0 || r.procurementTickIsOld() {
 		return
 	}
 
@@ -477,22 +512,35 @@ func (r *Runner) onPlayingTick(ctx context.Context) {
 	low := float64(cheapest(suppliers).PricePerUnit)
 
 	ticksLeft := int64(math.MaxInt32)
-	if total := int64(r.Config.PlayingTicks); total > w.Tick {
-		ticksLeft = total - w.Tick
+	if total := int64(r.Config.PlayingTicks); total > 0 {
+		ticksLeft = max(0, total-w.Tick)
 	}
 
 	contracts := r.contracts()
+	var supplyPrices map[int64]int64
+	var supplierIDs map[int64]bool
+	if procurementMode != 0 {
+		supplyPrices = make(map[int64]int64, len(w.Stores))
+		supplierIDs = make(map[int64]bool, len(suppliers))
+		for _, s := range suppliers {
+			supplierIDs[s.Id] = true
+		}
+	}
 	supply := SupplyInput{
 		Tick: w.Tick, TicksLeft: ticksLeft, MaxDuration: r.maxDuration,
 		Cash: w.Cash, Suppliers: suppliers,
-		Premiums: r.queue.Observe(w.Tick, w.Contracts),
+	}
+	if procurementMode == 0 {
+		supply.Premiums = r.queue.Observe(w.Tick, w.Contracts)
 	}
 	for _, store := range w.Stores {
 		memory := r.memory(store.StoreId)
-		stock := 0
+		stock, otherStock := 0, 0
 		for _, item := range store.Inventory {
 			if (sku{item.ProductCategory, item.QualityTier}) == ours {
 				stock = item.Quantity
+			} else {
+				otherStock += item.Quantity
 			}
 		}
 
@@ -501,6 +549,12 @@ func (r *Runner) onPlayingTick(ctx context.Context) {
 		for _, k := range contracts {
 			if k.StoreId != store.StoreId {
 				continue
+			}
+			if procurementMode != 0 {
+				_, cancelled := r.confirmedCancelled[k.ContractId]
+				if cancelled || !supplierIDs[k.SupplierId] {
+					continue
+				}
 			}
 			mine = append(mine, k)
 			if k.Status == "ACTIVE" && k.EndTick >= w.Tick+1 {
@@ -511,7 +565,8 @@ func (r *Runner) onPlayingTick(ctx context.Context) {
 				cost += float64(k.QuantityPerTick) * float64(k.OfferedPrice) * d / (d - 1)
 			}
 		}
-		unitCost := low * float64(r.maxDuration) / float64(r.maxDuration-1)
+		duration := float64(max(r.maxDuration, 2))
+		unitCost := low * duration / (duration - 1)
 		if quantity > 0 {
 			unitCost = cost / float64(quantity)
 		}
@@ -533,13 +588,16 @@ func (r *Runner) onPlayingTick(ctx context.Context) {
 			R: reservation, UnitCost: unitCost, Stock: stock, Incoming: incoming,
 			Capacity: store.ShelfCapacity, MaxDemand: maxDemand, State: memory.state,
 		})
-		r.setPrice(ctx, store.StoreId, memory, ours, price)
+		price = r.setPrice(ctx, store.StoreId, memory, ours, price)
 		for _, k := range skus(w.Suppliers) {
 			if k != ours { // ce nu vindem primește preț fără cerere
 				r.setPrice(ctx, store.StoreId, memory, k, emptyShelfPrice(w.Suppliers, k))
 			}
 		}
 
+		if price <= 0 {
+			continue
+		}
 		r.observeStore(store, stock, *memory, price, w.Zones)
 		demand := adjustedDemand(maxDemand, memory.state)
 		memory.tick, memory.stock, memory.incoming = w.Tick, stock, incoming
@@ -548,17 +606,36 @@ func (r *Runner) onPlayingTick(ctx context.Context) {
 
 		// Comandăm pentru prețul de profit, nu pentru cel de moment.
 		base := profitPrice(reservation, unitCost, memory.state.Discount)
+		capacity := store.ShelfCapacity
+		if procurementMode != 0 {
+			capacity = max(0, capacity-max(otherStock, store.UsedShelfSpace-stock))
+			if capacity == 0 {
+				continue
+			}
+			supplyPrices[store.StoreId] = min(price, int64(math.Ceil(base)))
+		}
 		supply.Stores = append(supply.Stores, StoreSupply{
-			ID: store.StoreId, Capacity: store.ShelfCapacity, Stock: stock, Contracts: mine,
-			ExpectedSales: math.Min(DemandAt(base, reservation, demand), float64(store.ShelfCapacity)),
+			ID: store.StoreId, Capacity: capacity, Stock: stock, Contracts: mine,
+			ExpectedSales: math.Min(DemandAt(base, reservation, demand), float64(capacity)),
 		})
 		r.logTick(store, stock, incoming, price, rating, maxDemand, memory.state)
 	}
 
-	for _, request := range PlanContracts(supply) {
+	var requests []client.ContractRequest
+	if procurementMode == 0 {
+		requests = PlanContracts(supply)
+	} else {
+		requests = r.procurement.Plan(supply, supplyPrices, supplierErr == nil, procurementMode == 2)
+	}
+	for _, request := range requests {
+		if r.procurementTickIsOld() {
+			return
+		}
+		if procurementMode != 0 && request.DurationTicks > r.maxDuration {
+			continue // a previous request revealed a lower server limit
+		}
 		r.submit(ctx, request)
 	}
-	r.cancelStuck(ctx)
 }
 
 var durationLimit = regexp.MustCompile(`must not exceed the limit of (\d+)`)
@@ -571,7 +648,7 @@ func (r *Runner) submit(ctx context.Context, request client.ContractRequest) {
 	if err != nil {
 		if found := durationLimit.FindStringSubmatch(err.Error()); found != nil {
 			if limit, e := strconv.Atoi(found[1]); e == nil && limit < r.maxDuration {
-				r.maxDuration = max(limit, 2)
+				r.maxDuration = max(limit, 1)
 				slog.Info("durata maximă a contractului", "tickuri", limit)
 				return
 			}
@@ -581,22 +658,36 @@ func (r *Runner) submit(ctx context.Context, request client.ContractRequest) {
 	}
 	slog.Debug("contract", "cerere", request)
 	r.pending = append(r.pending, pendingContract{request, r.World.Tick})
+	if procurementMode != 0 {
+		r.procurement.RecordSubmitted(r.World.Tick, request)
+	}
 }
 
 // cancelStuck anulează contractele rămase în coadă: la expirare banii se pierd,
 // la anulare primim înapoi cea mai mare parte.
 func (r *Runner) cancelStuck(ctx context.Context) {
 	for _, k := range r.World.Contracts {
-		if k.Status != "QUEUED" || r.World.Tick-(k.EndTick-int64(k.DurationTicks)) < stuckQueueTicks {
+		if r.procurementTickIsOld() {
+			return
+		}
+		remaining := k.EndTick - r.World.Tick
+		_, cancelled := r.confirmedCancelled[k.ContractId]
+		if cancelled || k.Status != "QUEUED" || remaining <= 0 || (remaining > 1 && int64(k.DurationTicks)-remaining < stuckQueueTicks) {
 			continue
 		}
 		c, cancel := context.WithTimeout(ctx, requestTimeout)
 		err := r.Client.CancelContract(c, k.ContractId)
+		cancel()
 		r.observeCancel(k.ContractId, err)
 		if err != nil {
 			slog.Warn("anulare respinsă", "contract", k.ContractId, "err", err)
+			continue
 		}
-		cancel()
+		// A queued snapshot can replay after the API has confirmed cancellation.
+		if r.confirmedCancelled == nil {
+			r.confirmedCancelled = make(map[int64]struct{})
+		}
+		r.confirmedCancelled[k.ContractId] = struct{}{}
 	}
 }
 

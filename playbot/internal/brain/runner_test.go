@@ -14,9 +14,10 @@ import (
 
 // fakeServer răspunde la cererile botului și ține minte ce i s-a cerut.
 type fakeServer struct {
-	mu       sync.Mutex
-	state    string
-	requests []string
+	mu          sync.Mutex
+	state       string
+	requests    []string
+	bidResponse func(http.ResponseWriter)
 }
 
 func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -32,6 +33,13 @@ func (f *fakeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`[]`))
 	case "/suppliers":
 		w.Write([]byte(`[{"id":1,"productCategory":"PRODUCE","qualityTier":"STANDARD","pricePerUnit":18,"capacityPerTick":100}]`))
+	case "/auction/bid":
+		if f.bidResponse != nil {
+			f.bidResponse(w)
+			f.bidResponse = nil
+			return
+		}
+		w.WriteHeader(http.StatusOK)
 	default:
 		w.Write([]byte(`{}`))
 	}
@@ -140,6 +148,53 @@ func TestBidPauseFollowsServerCooldown(t *testing.T) {
 		if got := bidPause(AuctionSettings{BidCooldownMs: cooldown}); got != want {
 			t.Errorf("pauza %d ms: %v, așteptat %v", cooldown, got, want)
 		}
+	}
+}
+
+func TestRunnerMakesOneBidAttemptPerRound(t *testing.T) {
+	for _, response := range []string{"accepted", "rejected", "response lost"} {
+		t.Run(response, func(t *testing.T) {
+			r, fake := testRunner(t)
+			fake.mu.Lock()
+			switch response {
+			case "rejected":
+				fake.bidResponse = func(w http.ResponseWriter) { w.WriteHeader(http.StatusBadRequest) }
+			case "response lost":
+				fake.bidResponse = func(w http.ResponseWriter) {
+					conn, _, err := w.(http.Hijacker).Hijack()
+					if err != nil {
+						t.Errorf("hijack bid response: %v", err)
+						return
+					}
+					conn.Close()
+				}
+			}
+			fake.mu.Unlock()
+			r.haveOffset = true
+			ctx := context.Background()
+			bidOn := func(a client.AuctionEvent, want int) {
+				t.Helper()
+				r.handle(ctx, client.Event{Auction: &a})
+				r.lastBid = time.Time{} // the cooldown has elapsed between observations
+				r.onAuction(ctx)
+				if got := fake.count("POST /auction/bid"); got != want {
+					t.Fatalf("round %d: %d bid requests, want %d", a.RoundId, got, want)
+				}
+			}
+
+			// A decision outside the bidding window must not consume the attempt.
+			bidOn(opened(1, "Unu", time.Second, 0), 0)
+			first := opened(1, "Unu", 9*time.Second, 0)
+			bidOn(first, 1)
+
+			outbid := first
+			outbid.CurrentLeader, outbid.CurrentHighBid = "ei", 25000
+			bidOn(outbid, 1)
+			bidOn(first, 1) // duplicated OPEN or its replay after an SSE reconnect
+
+			bidOn(opened(2, "Doi", 9*time.Second, 0), 2)
+			bidOn(first, 2) // the guard remembers older rounds after a later bid
+		})
 	}
 }
 

@@ -13,6 +13,8 @@ import (
 
 // auctionNumbers leagă numele din --param de valorile din auction.go.
 // max = 0 înseamnă fără limită de sus.
+var procurementMode int // 0: baseline, 1: observed free capacity, 2: bounded queue probes
+
 var auctionNumbers = map[string]struct {
 	value *float64
 	max   float64
@@ -25,6 +27,8 @@ var auctionNumbers = map[string]struct {
 	"firstMinQuality":    {&firstMinQuality, 0},
 	"secondMinQuality":   {&secondMinQuality, 0},
 	"openingShare":       {&openingShare, 1},
+	"secondOpeningShare": {&secondOpeningShare, 1},
+	"secondProfitShare":  {&secondProfitShare, 1},
 	"raiseShare":         {&raiseShare, 1},
 	"poolSwing":          {&poolSwing, 1},
 	"secondMaxBetter":    {&secondMaxBetter, 1},
@@ -60,6 +64,14 @@ var tradeCounts = map[string]struct {
 // setTradeParam schimbă un reglaj de contracte sau prețuri; found = numele există.
 func setTradeParam(name, text string) (found bool, err error) {
 	bad := fmt.Errorf("valoare greșită pentru %s: %q", name, text)
+	if name == "procurementMode" {
+		mode, err := strconv.Atoi(text)
+		if err != nil || mode < 0 || mode > 2 {
+			return true, bad
+		}
+		procurementMode = mode
+		return true, nil
+	}
 	if p, ok := tradeNumbers[name]; ok {
 		v, err := strconv.ParseFloat(text, 64)
 		if err != nil || !(v >= p.min && v <= p.max) {
@@ -82,7 +94,7 @@ func setTradeParam(name, text string) (found bool, err error) {
 // AuctionParamNames întoarce numele acceptate de SetAuctionParam: licitație,
 // contracte și prețuri.
 func AuctionParamNames() []string {
-	names := []string{"bidWindow"}
+	names := []string{"bidWindow", "procurementMode"}
 	for name := range auctionNumbers {
 		names = append(names, name)
 	}

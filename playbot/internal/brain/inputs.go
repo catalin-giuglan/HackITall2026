@@ -78,6 +78,9 @@ type AuctionInput struct {
 	Settings    AuctionSettings
 	Pool        Pool // ce urmează la licitație (pool.go)
 	Luck        Luck // abaterea aleatoare a rundei (luck.go)
+
+	SecondMarginalValue      float64 // profitul suplimentar estimat pe meci
+	SecondMarginalValueKnown bool
 }
 
 // Rival este ce știm despre altă echipă.

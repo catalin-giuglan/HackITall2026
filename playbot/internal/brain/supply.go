@@ -61,7 +61,11 @@ func (q *QueuePremiums) Observe(tick int64, contracts []client.ContractState) ma
 func PlanContracts(in SupplyInput) []client.ContractRequest {
 	d := int64(in.MaxDuration)
 	d = min(d, in.TicksLeft)
-	if d < minContractTicks {
+	minimum := minContractTicks
+	if in.MaxDuration == 2 {
+		minimum = 2 // un contract activat imediat mai poate livra o dată
+	}
+	if d < minimum {
 		return nil
 	}
 

@@ -188,11 +188,11 @@ func ownedShare(m *MapModel) float64 {
 // expectedOthers estimează cu câte avanposturi cumpărate împărțim o zonă. Unul
 // vândut contează întreg, unul nevândut cu șansa să fie cumpărat; dacă nu-i
 // știm zonele, și cu șansa să fie în zona respectivă.
-func expectedOthers(m *MapModel, zone, self string, share float64) float64 {
+func expectedOthers(m *MapModel, zone, self string, share float64, exclude ...string) float64 {
 	chance := zoneChance(m)
 	var others float64
 	for name, o := range m.Outposts {
-		if name == self {
+		if name == self || slices.Contains(exclude, name) {
 			continue
 		}
 		weight := share
@@ -223,6 +223,50 @@ func demandByZones(m *MapModel, o *Outpost) (demand float64, ok bool) {
 		demand += float64(population) / (1 + expectedOthers(m, z, o.Name, share)) * demandPerCustomer
 	}
 	return demand, ok
+}
+
+// estimateSecondMarginalValue keeps expected rivals fixed. In shared zones,
+// the candidate adds a competitor for the first store, even if a rival might
+// have bought it otherwise.
+func estimateSecondMarginalValue(m *MapModel, first, candidate *Outpost, p ValuationParams) (float64, bool) {
+	if p.PlayingTicks <= 0 || first == nil || candidate == nil || first == candidate ||
+		first.Capacity <= 0 || candidate.Capacity <= 0 || len(first.Zones) == 0 || len(candidate.Zones) == 0 {
+		return 0, false
+	}
+	c, ok := marketCosts(m, p)
+	if !ok {
+		return 0, false
+	}
+	share := ownedShare(m)
+	var firstBefore, firstAfter, secondDemand float64
+	for _, z := range first.Zones {
+		population, found := m.Population[z]
+		if !found {
+			return 0, false
+		}
+		buyers := float64(population) * demandPerCustomer
+		stores := 1 + expectedOthers(m, z, first.Name, share, candidate.Name)
+		firstBefore += buyers / stores
+		if slices.Contains(candidate.Zones, z) {
+			stores++
+		}
+		firstAfter += buyers / stores
+	}
+	for _, z := range candidate.Zones {
+		population, found := m.Population[z]
+		if !found {
+			return 0, false
+		}
+		stores := 1 + expectedOthers(m, z, candidate.Name, share, first.Name)
+		if slices.Contains(first.Zones, z) {
+			stores++
+		}
+		secondDemand += float64(population) * demandPerCustomer / stores
+	}
+	_, _, before := bestSale(c, firstBefore, float64(first.Capacity))
+	_, _, after := bestSale(c, firstAfter, float64(first.Capacity))
+	_, _, second := bestSale(c, secondDemand, float64(candidate.Capacity))
+	return max(0, second-(before-after)) * float64(p.PlayingTicks-1), true
 }
 
 // EstimateOutpost evaluează un avanpost. Întoarce mereu un rezultat: când lipsesc

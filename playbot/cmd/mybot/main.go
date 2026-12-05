@@ -94,11 +94,7 @@ func main() {
 		m.SetGeo(geo)
 	}
 
-	valuationTicks := *ticks
-	if valuationTicks <= 0 {
-		valuationTicks = 600
-	}
-	params := brain.ValuationParams{ContractDuration: *duration, PlayingTicks: valuationTicks}
+	params := brain.ValuationParams{ContractDuration: *duration, PlayingTicks: *ticks}
 	fmt.Printf("avanposturi: %d, zone: %d, echipe: %d, R = %.1f, zone cunoscute pentru toate: %v\n",
 		len(m.Outposts), len(m.Population), m.Teams, brain.ReservationPrice(m.Suppliers), m.MembershipComplete())
 

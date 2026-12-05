@@ -195,6 +195,50 @@ func TestShelfCapacityLimitsSales(t *testing.T) {
 	near(t, "preț ridicat de raft", e.Price, ReservationPrice(m.Suppliers)*(1-50.0/300), 0.1)
 }
 
+func TestSecondMarginalValueAccountsForSharedDemand(t *testing.T) {
+	first := &Outpost{Name: "first", Owner: "ours", Capacity: 1000, Zones: []string{"shared", "west"}}
+	second := &Outpost{Name: "second", Capacity: 1000, Zones: []string{"shared", "east"}}
+	rival := &Outpost{Name: "rival", Owner: "rival", Capacity: 1000, Zones: []string{"shared"}}
+	m := &MapModel{
+		Outposts:   map[string]*Outpost{first.Name: first, second.Name: second, rival.Name: rival},
+		Population: map[string]int{"shared": 200, "west": 120, "east": 60},
+		Suppliers:  []client.Supplier{{PricePerUnit: 20}},
+	}
+	// With unit cost 40 and reservation price 60, the optimal price is 50.
+	// Demand at price zero for our first store goes from 330 to 280, while
+	// the candidate adds 190. Profit per tick is (190 - 50) * (50 - 40) / 6.
+	p := ValuationParams{ContractDuration: 2, PlayingTicks: 31}
+	got, ok := estimateSecondMarginalValue(m, first, second, p)
+	if !ok {
+		t.Fatal("expected a forecast with known memberships and horizon")
+	}
+	near(t, "partially overlapping forecast", got, 7000, 1e-8)
+
+	second.Zones = []string{"east"}
+	got, ok = estimateSecondMarginalValue(m, first, second, p)
+	if !ok {
+		t.Fatal("expected a forecast without overlap")
+	}
+	near(t, "disjoint forecast", got, 4500, 1e-8)
+
+	// If we only split our own demand with a duplicate store, there is no gain.
+	delete(m.Outposts, rival.Name)
+	first.Zones, second.Zones = []string{"shared"}, []string{"shared"}
+	got, ok = estimateSecondMarginalValue(m, first, second, p)
+	if !ok {
+		t.Fatal("zero incremental profit is a known forecast")
+	}
+	near(t, "fully overlapping forecast", got, 0, 1e-8)
+
+	if _, ok := estimateSecondMarginalValue(m, first, second, ValuationParams{}); ok {
+		t.Error("forecast with unknown horizon")
+	}
+	second.Zones = []string{"shared", "unknown"}
+	if _, ok := estimateSecondMarginalValue(m, first, second, p); ok {
+		t.Error("forecast with an unknown zone population")
+	}
+}
+
 func TestMaxDemandSplitsByRating(t *testing.T) {
 	zones := []client.ZoneStat{{Population: 400, Stores: []client.StoreStat{
 		{StoreId: 1, Rating: 2.5, OwnerTeam: "noi"},

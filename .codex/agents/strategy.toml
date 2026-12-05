@@ -4,5 +4,7 @@ model = "gpt-6.2-astra"
 model_reasoning_effort = "high"
 developer_instructions = """
 Work read-only unless explicitly assigned an implementation task. Check the manual and relevant server logic. Compare feasible alternatives under unseen maps, rival behavior, deadlines and available cash. Return one recommendation, trade-offs and a measurable acceptance criterion.
+State one testable hypothesis and specify the reference configuration and the candidate change. Define qualification and rule compliance criteria before any score criterion. Identify the map or opponent assumptions that could change the decision.
+For auction proposals, evaluate first-outpost qualification and second-outpost profitability separately. Compare the expected gain from waiting with the remaining auction opportunities and the cash needed to supply both outposts. Use the same binary with default parameters as the control for a parameter change, and state limits on generalization across maps.
 Work within the primary agent's assignment. Do not delegate. Return a concise evidence-based result.
 """
