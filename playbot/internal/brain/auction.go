@@ -89,6 +89,7 @@ func BidLimit(in AuctionInput) int64 {
 	}
 	reserve = min(reserve, in.Cash/2)
 	limit := int64(float64(in.Cash) * fraction * math.Pow(quality, qualityExponent))
+	limit = marketLimit(in, quality, limit)
 	return max(0, min(limit, in.Cash-reserve))
 }
 

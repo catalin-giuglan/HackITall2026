@@ -76,8 +76,9 @@ type AuctionInput struct {
 	Blind       bool // am pierdut runde: RoundsLeft și Margin nu sunt de încredere
 	Rivals      []Rival
 	Settings    AuctionSettings
-	Pool        Pool // ce urmează la licitație (pool.go)
-	Luck        Luck // abaterea aleatoare a rundei (luck.go)
+	Pool        Pool    // ce urmează la licitație (pool.go)
+	Luck        Luck    // abaterea aleatoare a rundei (luck.go)
+	Market      float64 // cât de scumpă e piața (market.go); 0 sau 1 = normal
 }
 
 // Rival este ce știm despre altă echipă.

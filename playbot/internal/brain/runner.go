@@ -55,8 +55,9 @@ type Runner struct {
 	clockOffset time.Duration // ceasul nostru minus al serverului, plus întârzierea
 	haveOffset  bool
 	lastBid     time.Time
-	rounds      int  // câte runde am văzut deschise
-	luck        Luck // abaterea rundei curente
+	rounds      int    // câte runde am văzut deschise
+	luck        Luck   // abaterea rundei curente
+	market      market // cât plătesc ceilalți (market.go)
 	// blind: am pierdut runde (pornire sau reconectare în plină licitație), deci
 	// nu știm câte au rămas nevândute și marja de siguranță e prea optimistă.
 	blind bool
@@ -88,14 +89,8 @@ type pendingContract struct {
 
 // Run consumă evenimentele până la finalul meciului sau până la anularea ctx.
 func (r *Runner) Run(ctx context.Context) error {
-	c, cancel := context.WithTimeout(ctx, requestTimeout)
-	defer cancel()
-	me, err := r.Client.GetMe(c)
+	me, err := r.connect(ctx)
 	if err != nil {
-		return err
-	}
-	r.World.MyName, r.World.Cash = me.TeamName, me.Balance
-	if err := r.loadMap(ctx); err != nil {
 		return err
 	}
 	r.loaded = false // o recitim la primul eveniment al jocului
@@ -165,6 +160,48 @@ func (r *Runner) handle(ctx context.Context, ev client.Event) bool {
 	return false
 }
 
+// La pornire serverul poate răspunde greu (abia pornit, toate echipele intră
+// deodată). Un bot închis aici nu mai joacă, așa că reîncercăm până merge.
+var startupPause = time.Second // variabilă doar pentru teste
+
+const startupTimeout = 10 * time.Second // mai răbdător decât în timpul meciului
+
+// connect citește echipa și harta. Renunță doar la oprirea botului sau când
+// serverul nu acceptă cheia, fiindcă atunci reîncercarea nu ajută.
+func (r *Runner) connect(ctx context.Context) (*client.TeamInfo, error) {
+	for attempt := 1; ; attempt++ {
+		me, err := r.hello(ctx)
+		if err == nil {
+			return me, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if refusedKey.MatchString(err.Error()) {
+			return nil, err
+		}
+		slog.Warn("pornire eșuată, reîncercăm", "incercare", attempt, "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(startupPause):
+		}
+	}
+}
+
+var refusedKey = regexp.MustCompile(`: HTTP (401|403) `)
+
+func (r *Runner) hello(ctx context.Context) (*client.TeamInfo, error) {
+	c, cancel := context.WithTimeout(ctx, startupTimeout)
+	defer cancel()
+	me, err := r.Client.GetMe(c)
+	if err != nil {
+		return nil, err
+	}
+	r.World.MyName, r.World.Cash = me.TeamName, me.Balance
+	return me, r.loadMap(ctx)
+}
+
 func (r *Runner) loadMap(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -183,6 +220,7 @@ func (r *Runner) onAuctionEvent(ctx context.Context, a client.AuctionEvent) {
 		slog.Info("runda închisă", "avanpost", a.StoreName, "castigator", a.CurrentLeader,
 			"suma", a.CurrentHighBid, "rezultat", a.WinOutcome)
 		r.observeRoundClosed(a)
+		r.market.close(a, r.World.Map.Settings.MinBid)
 		r.syncOwners(ctx)
 		r.refreshMoney(ctx)
 		return
@@ -204,8 +242,9 @@ func (r *Runner) onAuctionEvent(ctx context.Context, a client.AuctionEvent) {
 
 	in := r.auctionInput(a)
 	r.observeRoundOpen(a, in)
+	r.market.open(a.RoundId, in)
 	slog.Info("runda deschisă", "avanpost", a.StoreName, "calitate", math.Round(in.Estimate.Quality*100)/100,
-		"limita", BidLimit(in), "marja", in.Margin, "obligatoriu", in.MustBid, "asteptam", in.MustBid && waiting(in), "avem", in.MyStores,
+		"limita", BidLimit(in), "marja", in.Margin, "obligatoriu", in.MustBid, "asteptam", in.MustBid && waiting(in), "piata", math.Round(in.Market*100)/100, "avem", in.MyStores,
 		"mai_bune", in.Pool.Better, "ramase", in.Pool.Remaining, "runde_pierdute", r.blind)
 }
 
@@ -260,6 +299,7 @@ func (r *Runner) auctionInput(a client.AuctionEvent) AuctionInput {
 		Margin:      SafetyMargin(m, a.StoreName, mine),
 		MustBid:     MustBid(m, a.StoreName, mine) || (r.blind && mine == 0),
 		Blind:       r.blind,
+		Market:      r.market.factor(),
 		Rivals:      r.World.rivals(),
 		Settings:    m.Settings,
 	}
