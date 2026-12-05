@@ -183,6 +183,9 @@ func markdown(r *Run, s Summary) string {
 		s.Scenario, c.Teams, c.Outposts, c.Ticks, c.TickMs, c.RoundSec, c.Money, c.MapSeeds, c.Mode, c.OpponentVariation, c.Seed)
 	if c.Field != "" {
 		p("- Mediul `%s`: un singur candidat, %d rivali din boți de-ai noștri și %d adversari de test.\n", c.Field, len(c.Rivals), c.Teams-1-len(c.Rivals))
+		if len(c.Opponents) > 0 {
+			p("- Adversarii de test din mediu: %s.\n", strings.Join(c.Opponents, ", "))
+		}
 		for _, v := range r.Rivals {
 			n := 0
 			for _, spec := range c.Rivals {

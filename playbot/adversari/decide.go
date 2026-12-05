@@ -18,6 +18,8 @@ type situation struct {
 	leading   bool
 	timeLeft  time.Duration
 	minBid    int64
+	quality   float64 // nota avanpostului scos la licitație; 1 = mediu
+	late      bool    // ultima treime de runde
 }
 
 // nextBid întoarce oferta de făcut acum; 0 = nu oferă.
@@ -32,7 +34,14 @@ func nextBid(p AuctionProfile, s situation) int64 {
 	if p.SecondsBefore > 0 && s.timeLeft > time.Duration(p.SecondsBefore*float64(time.Second)) {
 		return 0
 	}
-	limit := int64(float64(s.cash) * p.Fraction)
+	share := p.Fraction
+	if p.Quality {
+		if s.quality < p.MinQuality && !s.late {
+			return 0
+		}
+		share = min(maxCashShare, p.Fraction*min(s.quality, maxScore))
+	}
+	limit := int64(float64(s.cash) * share)
 	amount := limit
 	if !p.AllAtOnce {
 		if s.high == 0 {

@@ -1,0 +1,6 @@
+{
+  "descriere": "Ca analistul, dar vinde cu 10% sub prețul de profit, ca să câștige reputație și clienți.",
+  "licitatie": { "fractiune": 0.35, "maxAvanposturi": 2, "secundeInainte": 2.0, "calitate": true, "calitateMinima": 0.8 },
+  "pret": { "optim": true, "reducere": 0.10 },
+  "marfa": { "dupaCerere": true, "durata": 20 }
+}

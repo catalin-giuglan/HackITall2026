@@ -18,6 +18,18 @@ La preț adaptiv, `adaos` este prețul de pornire față de cel mai **ieftin** f
 
 Toți cumpără de la cel mai ieftin foraj cu loc liber, de aceeași marfă, și nu anulează contracte.
 
+## Adversari puternici (`profiles/puternici/`)
+
+Nu ocupă locuri implicit, ca meciurile obișnuite să rămână comparabile. Se cer pe nume: `--profiluri analist,razboinic,vanator` (cu `--echipe`) sau `--bot analist=<cheie>`.
+
+| Profil | Licitație | Preț | Marfă |
+|---|---|---|---|
+| `analist` | 30% din cash × nota avanpostului, sub 0,9 doar la final, în ultima 1,5 s | de profit maxim | cât crede că vinde |
+| `razboinic` | 35% × nota, minim 0,8, în ultimele 2 s | cu 10% sub cel de profit | cât crede că vinde |
+| `vanator` | 45% × nota, minim 1,2, în ultima secundă | de profit maxim | cât crede că vinde |
+
+Nota unui avanpost este populația zonelor lui împărțită la câte avanposturi are fiecare, față de medie (cel mult 2; limita nu trece de 70% din cash). Toți trei anulează contractele rămase în coadă și apoi oferă mai mult la forajul acela. Calculele sunt în `smart.go`, separate de botul nostru.
+
 ## Cum îi pornim
 
 Un singur proces pornește oricâți; fiecare are nevoie de cheia unei echipe (mai jos, cheile demo ale serverului local, din README-ul principal). Echipa Alpha rămâne pentru botul nostru. Ordinea:

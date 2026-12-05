@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,7 +19,7 @@ func TestFieldFillsTheMatch(t *testing.T) {
 		t.Fatalf("%v %v %v", o.fields, o.mapsGiven, specs)
 	}
 	// Rivali pe mediu: restul până la 19 sunt adversari de test.
-	for name, rivals := range map[string]int{"slab": 0, "v1": 19, "amestec": 12, "necunoscut": 12} {
+	for name, rivals := range map[string]int{"slab": 0, "v1": 19, "amestec": 12, "puternic": 7, "necunoscut": 12} {
 		f, err := findField(name)
 		if err != nil {
 			t.Fatal(err)
@@ -70,6 +72,17 @@ func TestRivalParametersAreValid(t *testing.T) {
 				if args[i] != "--param" || !ok || !slices.Contains(known, name) {
 					t.Errorf("%s: %q", f.name, g.spec)
 				}
+			}
+		}
+	}
+}
+
+// Un profil de adversar scris greșit s-ar vedea abia în meci.
+func TestFieldOpponentsExist(t *testing.T) {
+	for _, f := range fields {
+		for _, name := range f.opponents {
+			if _, err := os.Stat(filepath.Join("..", "adversari", "profiles", "puternici", name+".json")); err != nil {
+				t.Errorf("%s: %v", f.name, err)
 			}
 		}
 	}

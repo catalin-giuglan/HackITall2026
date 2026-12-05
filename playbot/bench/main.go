@@ -47,6 +47,8 @@ type Config struct {
 	// Cu --mediu: un singur candidat contra acestor rivali, câte unul pe loc.
 	Field  string   `json:"field,omitempty"`
 	Rivals []string `json:"rivals,omitempty"`
+	// Profilurile de adversari de pe locurile rămase; gol = cele implicite.
+	Opponents []string `json:"opponents,omitempty"`
 }
 
 // profileConfig întoarce valorile de pornire ale unui profil. Hărțile 0 și 1
@@ -89,7 +91,7 @@ func parseRun(args []string) (Config, []string, runOptions, error) {
 
 	f := flag.NewFlagSet("run", flag.ContinueOnError)
 	f.String("profil", name, "rapid, standard, extins sau validare")
-	fieldList := f.String("mediu", "", "un singur candidat contra unui câmp de rivali: slab, v1, amestec, necunoscut, mai multe cu virgulă sau toate")
+	fieldList := f.String("mediu", "", "un singur candidat contra unui câmp de rivali: slab, v1, amestec, puternic, necunoscut, mai multe cu virgulă sau toate")
 	variants := f.String("variante", "curent", "versiuni separate prin virgulă; prima e referința. nume sau \"nume:--opțiuni mybot\"")
 	f.StringVar(&c.Mode, "mod", c.Mode, "mixt (variantele joacă în același meci) sau separat (câte un bot pe meci)")
 	f.IntVar(&c.Teams, "echipe", c.Teams, "echipe în meci")

@@ -159,6 +159,9 @@ func playMatch(ctx context.Context, tools runtimeTools, c Config, variants []Var
 		"--variatie", fmt.Sprint(c.OpponentVariation), "--seed", strconv.FormatUint(p.Seed, 10),
 		"--harta-seed", strconv.FormatUint(p.MapSeed, 10), "--populatie", strconv.Itoa(c.Population),
 		"--capacitate", fmt.Sprint(c.Capacity), "--fractie-contract", fmt.Sprint(c.ContractFraction)}
+	if len(c.Opponents) > 0 {
+		args = append(args, "--profiluri", strings.Join(c.Opponents, ","))
+	}
 	opponents, err := startProcess(ctx, dir, "adversari.log", tools.adversaries, args...)
 	if err != nil {
 		return fail(err)

@@ -48,7 +48,16 @@ Două medii: implicit sunt 5 boți din fiecare variantă și 10 adversari de tes
 | `slab` | adversarii de test |
 | `v1` | 19 boți `v1` |
 | `amestec` | câte 2: vânător de top, agresiv, pretențios, zgârcit, grăbit după al doilea, `v1`; plus 7 adversari de test |
+| `puternic` | 3 × `v1`, 2 vânători de top, 2 agresivi și 12 adversari independenți (`analist`, `razboinic`, `vanator`) care judecă avanposturile după locuitori, pun preț de profit și comandă cât vând |
 | `necunoscut` | câte 3: lunetist cu judecată, totul dintr-odată, pași mici, al doilea scump; plus 7 adversari de test; hărțile 101–103 |
+
+`puternic` nu intră în `toate`; se cere pe nume. Adversarii lui sunt presupunerile noastre despre echipe bune, nu echipele reale.
+
+Tick-ul de la concurs (2 s) se cere cu `--tick-ms 2000`; un meci de 150 de tick-uri durează atunci cam 7 minute:
+
+```powershell
+go run ./bench run --profil standard --mediu puternic --tick-ms 2000 --meciuri 8 --paralel 2 --micro=false --variante "v1,curent:--param maxDiscount=0"
+```
 
 `toate` înseamnă `slab,v1,amestec`. `necunoscut` e ținut deoparte: îl rulăm doar la final, pe varianta aleasă, și nu reglăm nimic după el. Stilurile sunt în `field.go`.
 

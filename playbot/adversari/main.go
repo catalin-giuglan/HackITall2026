@@ -65,6 +65,7 @@ func main() {
 	flag.IntVar(&cfg.population, "populatie", 0, "locuitori de echipă; 0 = 335 (cu --echipe)")
 	flag.Float64Var(&cfg.capacity, "capacitate", 0, "capacitatea forajelor față de populație; 0 = 1,875 (cu --echipe)")
 	flag.Float64Var(&cfg.contractFraction, "fractie-contract", 0, "durata maximă a contractului ca parte din meci; 0 = a serverului")
+	fill := flag.String("profiluri", "", "profilurile care ocupă locurile, cu virgulă (cu --echipe); gol = "+strings.Join(profileNames(), ","))
 	keyFile := flag.String("chei", "", "fișierul în care se scriu cheile echipelor rezervate")
 	secret := flag.String("admin-secret", "changeme-local", "secretul de administrare al serverului local")
 	variation := flag.Float64("variatie", 0.25, "cât diferă adversarii de profil (0 = deloc, maxim 0.9)")
@@ -94,7 +95,11 @@ func main() {
 	var prepared *match
 	control := newAdmin(*server, *secret)
 	if cfg.teams > 0 {
-		m, err := control.prepare(ctx, cfg, profileNames())
+		names := profileNames()
+		if *fill != "" {
+			names = strings.Split(*fill, ",")
+		}
+		m, err := control.prepare(ctx, cfg, names)
 		if err != nil {
 			slog.Error("nu am putut pregăti meciul", "err", err)
 			os.Exit(1)

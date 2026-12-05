@@ -25,6 +25,7 @@ type field struct {
 	name, text string
 	rivals     []rivalGroup
 	maps       []uint64 // nil = hărțile profilului
+	opponents  []string // adversarii care ocupă restul locurilor; nil = cei impliciți
 }
 
 // Stilurile de rivali pornesc din versiunea păstrată "rivali" (are --param), ca
@@ -45,6 +46,13 @@ var fields = []field{
 		{"rivali:--param secondMinQuality=0.5 --param secondMaxBetter=1", 2},
 		{"v1", 2},
 	}},
+	// Cât mai greu: boți de-ai noștri în stiluri tari și adversari independenți
+	// care judecă avanposturile (adversari/profiles/puternici).
+	{name: "puternic", text: "adversari puternici independenți, v1 și stiluri agresive", rivals: []rivalGroup{
+		{"v1", 3},
+		{"rivali:--param qualityExponent=2 --param firstFraction=0.4", 2},
+		{"rivali:--param firstFraction=0.45 --param secondFraction=0.4", 2},
+	}, opponents: []string{"analist", "razboinic", "vanator"}},
 	// Ținut deoparte: nu reglăm nimic după el. Se rulează doar la final.
 	{name: "necunoscut", text: "stiluri și hărți nefolosite la reglaj", maps: []uint64{101, 102, 103}, rivals: []rivalGroup{
 		// lunetist cu judecată
@@ -98,7 +106,7 @@ func parseFields(list string) ([]string, error) {
 // apply pune mediul în configurație. Într-un meci mai mic decât 20 de echipe
 // intră doar primii rivali: e bun de probă, nu de comparat.
 func (f field) apply(c Config, mapsGiven bool) Config {
-	c.Field, c.Mode, c.Copies, c.Rivals = f.name, "separat", 1, nil
+	c.Field, c.Mode, c.Copies, c.Rivals, c.Opponents = f.name, "separat", 1, nil, f.opponents
 	for _, g := range f.rivals {
 		for range g.count {
 			if len(c.Rivals) < c.Teams-1 {

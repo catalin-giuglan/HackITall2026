@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-//go:embed profiles/*.json
+//go:embed profiles/*.json profiles/puternici/*.json
 var builtin embed.FS
 
 // Profile descrie cum joacă un adversar. Fișierele sunt în profiles/.
@@ -27,17 +27,22 @@ type AuctionProfile struct {
 	SecondsBefore float64 `json:"secundeInainte"`  // 0 = oferă imediat; altfel doar pe final
 	AllAtOnce     bool    `json:"totDintrOData"`   // oferă direct limita
 	WaitRounds    int     `json:"rundeDeAsteptat"` // câte runde de la început ignoră
+	Quality       bool    `json:"calitate"`        // limita crește cu nota avanpostului
+	MinQuality    float64 `json:"calitateMinima"`  // sub nota asta nu oferă, decât în ultima treime
 }
 
 type PriceProfile struct {
-	Markup   float64 `json:"adaos"`   // peste costul marfii
-	Adaptive bool    `json:"adaptiv"` // urcă la raft gol, coboară la stoc mare
+	Markup   float64 `json:"adaos"`    // peste costul marfii
+	Adaptive bool    `json:"adaptiv"`  // urcă la raft gol, coboară la stoc mare
+	Optimal  bool    `json:"optim"`    // preț de profit maxim, calculat din cerere
+	Discount float64 `json:"reducere"` // cu cât coboară sub prețul de profit
 }
 
 type SupplyProfile struct {
 	UnitsPerTick int  `json:"unitatiPeTick"` // pentru fiecare avanpost
 	Duration     int  `json:"durata"`        // a unui contract, în tick-uri
 	Adaptive     bool `json:"adaptiv"`       // ajustează cantitatea după stoc
+	FromDemand   bool `json:"dupaCerere"`    // comandă cât crede că vinde
 }
 
 func (p Profile) validate() error {
@@ -46,10 +51,14 @@ func (p Profile) validate() error {
 		return fmt.Errorf("fractiune trebuie să fie între 0 și 1")
 	case p.Auction.MaxStores < 1:
 		return fmt.Errorf("maxAvanposturi trebuie să fie cel puțin 1")
-	case p.Price.Markup <= 0:
+	case !p.Price.Optimal && p.Price.Markup <= 0:
 		return fmt.Errorf("adaos trebuie să fie pozitiv")
-	case p.Supply.UnitsPerTick < 1 || p.Supply.Duration < 2:
+	case p.Price.Discount < 0 || p.Price.Discount >= 1:
+		return fmt.Errorf("reducere trebuie să fie între 0 și 1")
+	case !p.Supply.FromDemand && p.Supply.UnitsPerTick < 1 || p.Supply.Duration < 2:
 		return fmt.Errorf("unitatiPeTick >= 1 și durata >= 2")
+	case p.Price.Optimal != p.Supply.FromDemand:
+		return fmt.Errorf("optim și dupaCerere merg împreună")
 	}
 	return nil
 }
@@ -62,7 +71,9 @@ func loadProfile(name string) (Profile, error) {
 	if strings.HasSuffix(name, ".json") {
 		raw, err = os.ReadFile(name)
 	} else {
-		raw, err = builtin.ReadFile("profiles/" + name + ".json")
+		if raw, err = builtin.ReadFile("profiles/" + name + ".json"); err != nil {
+			raw, err = builtin.ReadFile("profiles/puternici/" + name + ".json")
+		}
 	}
 	if err != nil {
 		return p, fmt.Errorf("profil %q (există: %s): %w", name, strings.Join(profileNames(), ", "), err)
@@ -78,6 +89,8 @@ func loadProfile(name string) (Profile, error) {
 	return p, nil
 }
 
+// profileNames sunt profilurile care ocupă implicit locurile dintr-un meci. Cele
+// din puternici/ se cer pe nume, ca meciurile obișnuite să rămână la fel.
 func profileNames() []string {
 	files, _ := fs.Glob(builtin, "profiles/*.json")
 	names := make([]string, len(files))
