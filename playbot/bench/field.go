@@ -30,6 +30,24 @@ type field struct {
 
 // Stilurile de rivali pornesc din versiunea păstrată "rivali" (are --param), ca
 // să nu se schimbe când schimbăm codul candidatului.
+// Amenințările din adversari/profiles/puternici/ făcute după regulile serverului.
+var threats = []string{"allin", "sniper", "vanatorplafon", "subcotator", "eficient", "valoare", "elita"}
+
+// Rivalii din amenintare și contra-<profil> pornesc din binarul de concurs păstrat.
+const (
+	competition       = "concurs"
+	competitionBold   = "concurs:--param firstFraction=0.45 --param secondFraction=0.4"
+	competitionChoosy = "concurs:--param firstMinQuality=1.2 --param secondMinQuality=1.2 --param firstFraction=0.45"
+)
+
+// against este mediul în care un singur profil apare în mai multe copii: cu 20 de
+// echipe, 4, restul fiind boți de concurs.
+func against(profile string) field {
+	return field{name: "contra-" + profile, text: "o singură amenințare (" + profile + ") printre boți de concurs",
+		rivals:    []rivalGroup{{competition, 11}, {competitionBold, 2}, {competitionChoosy, 2}},
+		opponents: []string{profile}}
+}
+
 var fields = []field{
 	{name: "slab", text: "doar adversarii de test"},
 	{name: "v1", text: "toți rivalii sunt v1", rivals: []rivalGroup{{"v1", 19}}},
@@ -64,6 +82,18 @@ var fields = []field{
 		// al doilea scump
 		{"rivali:--param secondFraction=0.55 --param secondMinQuality=1.1", 3},
 	}},
+	// Câte două din fiecare amenințare, plus botul de concurs în trei stiluri.
+	{name: "amenintare", text: "toate amenințările noi, plus boți de concurs", rivals: []rivalGroup{
+		{competition, 3}, {competitionBold, 1}, {competitionChoosy, 1},
+	}, opponents: threats},
+	// Adversari care iau două avanposturi, plus cele mai periculoase amenințări.
+	{name: "pereche", text: "adversari cu două avanposturi bune, plus boți de concurs", rivals: []rivalGroup{
+		{competition, 3}, {competitionBold, 1}, {competitionChoosy, 1},
+	}, opponents: []string{"pereche", "perecheluneta", "perechecontinua", "vanatorplafon", "sniper"}},
+	// Cei mai puternici adversari independenți de până acum, plus boți de concurs.
+	{name: "pro", text: "adversari cu aprovizionare expertă, plus boți de concurs", rivals: []rivalGroup{
+		{competition, 3}, {competitionBold, 1}, {competitionChoosy, 1},
+	}, opponents: []string{"premium", "campion", "aprovizionare-expert", "sniper", "perecheluneta", "valoare"}},
 }
 
 // tuningFields sunt cele pe care le înseamnă "toate".
@@ -77,6 +107,10 @@ func findField(name string) (field, error) {
 		}
 		names = append(names, f.name)
 	}
+	if profile, ok := strings.CutPrefix(name, "contra-"); ok && slices.Contains(threats, profile) {
+		return against(profile), nil
+	}
+	names = append(names, "contra-<"+strings.Join(threats, "|")+">")
 	return field{}, fmt.Errorf("mediu necunoscut %q (%s sau toate)", name, strings.Join(names, ", "))
 }
 

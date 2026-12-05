@@ -196,6 +196,12 @@ func markdown(r *Run, s Summary) string {
 			p("  - %d × `%s` (sha256 `%.12s`)\n", n, v.Label, v.Version.SHA256)
 		}
 	}
+	if c.Archetype != "" {
+		p("- Arhetipul de hartă: `%s`.\n", c.Archetype)
+	}
+	if c.Overlap > 0 {
+		p("- Suprapunerea zonelor: unul din %d avanposturi e în două zone.\n", c.Overlap)
+	}
 	if c.Latency > 0 || c.CutSSE > 0 {
 		cuts := 0
 		for _, m := range r.Matches {
@@ -246,6 +252,8 @@ func markdown(r *Run, s Summary) string {
 			p("\nÎn modul mixt variantele concurează între ele. Pentru confirmarea finală rulați și cu `--mod separat`.\n")
 		}
 	}
+
+	threatSection(&b, r)
 
 	if s.ThreeRounds[0].Groups > 0 {
 		p("\n## Trei runde cumulate\n\nMeciurile sunt grupate câte trei, în ordine; statutul este cel mai rău din cele trei.\n\n| variantă | grupe | total mediu pe 3 runde | calificat în toate |\n|---|---|---|---|\n")
@@ -458,6 +466,9 @@ func writeReport(dir string, r *Run, t Thresholds) (Summary, error) {
 		if s.Variants[i].Entries == 0 {
 			s.Variants[i].Median, s.Variants[i].Mean = 0, 0
 		}
+	}
+	if err := writeStandings(filepath.Join(dir, "clasament.csv"), r); err != nil {
+		return s, err
 	}
 	return s, writeJSON(filepath.Join(dir, "sumar.json"), s)
 }

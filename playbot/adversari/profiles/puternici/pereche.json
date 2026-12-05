@@ -1,0 +1,6 @@
+{
+  "descriere": "Imparte banii ca sa ia doua avanposturi bune: cel mult 52% pe primul, aproape tot restul pe al doilea.",
+  "licitatie": { "strategie": "pereche", "fractiune": 0.52, "maxAvanposturi": 2, "secundeInainte": 2.0 },
+  "pret": { "optim": true },
+  "marfa": { "strategie": "comuna", "dupaCerere": true, "durata": 20 }
+}

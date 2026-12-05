@@ -1,0 +1,6 @@
+{
+  "descriere": "Dă mult pe primul avanpost bun și aproape tot ce rămâne pe al doilea; urcă în pași în ultimele 2 secunde.",
+  "licitatie": { "strategie": "allin", "fractiune": 0.62, "maxAvanposturi": 2, "secundeInainte": 2.0 },
+  "pret": { "optim": true },
+  "marfa": { "strategie": "comuna", "dupaCerere": true, "durata": 20 }
+}

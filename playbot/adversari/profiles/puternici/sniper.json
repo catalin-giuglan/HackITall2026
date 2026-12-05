@@ -1,0 +1,6 @@
+{
+  "descriere": "Limitele lui allin, dar o singură ofertă cu 300 ms înainte de final.",
+  "licitatie": { "strategie": "allin", "fractiune": 0.62, "maxAvanposturi": 2, "lunetaMs": 300 },
+  "pret": { "optim": true },
+  "marfa": { "strategie": "comuna", "dupaCerere": true, "durata": 20 }
+}

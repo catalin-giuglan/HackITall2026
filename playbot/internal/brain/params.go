@@ -31,6 +31,7 @@ var auctionNumbers = map[string]struct {
 	"mustMinQuality":     {&mustMinQuality, 0},
 	"mustLastShare":      {&mustLastShare, 1},
 	"desperateLastShare": {&desperateLastShare, 1},
+	"maxReserveShare":    {&maxReserveShare, 1},
 	"marketCap":          {&marketCap, 0},
 	"marketMinQuality":   {&marketMinQuality, 0},
 }

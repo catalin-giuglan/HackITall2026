@@ -1,0 +1,6 @@
+{
+  "descriere": "Ca pereche, dar o singura oferta cu 300 ms inainte de final.",
+  "licitatie": { "strategie": "pereche", "fractiune": 0.52, "maxAvanposturi": 2, "lunetaMs": 300 },
+  "pret": { "optim": true },
+  "marfa": { "strategie": "comuna", "dupaCerere": true, "durata": 20 }
+}

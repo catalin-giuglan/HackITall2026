@@ -1,0 +1,6 @@
+{
+  "descriere": "Tot ce e mai tare: lunetă, limite mari, zone fără rivali, aprovizionare continuă, cerere observată, nimic nevandabil la final.",
+  "licitatie": { "strategie": "allin", "fractiune": 0.62, "maxAvanposturi": 2, "lunetaMs": 300, "monopol": true },
+  "pret": { "optim": true },
+  "marfa": { "strategie": "continua", "dupaCerere": true, "durata": 1000, "cererObservata": true, "faraRisipa": true }
+}

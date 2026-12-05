@@ -25,6 +25,7 @@ var (
 	mustMinQuality     = 0.0             // cât timp avem răbdare, nu luăm sub atât doar de siguranță; 0 = fără răbdare
 	mustLastShare      = 0.5             // răbdarea se termină când rămâne această parte din runde
 	desperateLastShare = 0.2             // cu răbdare, oferta disperată abia când rămâne această parte
+	maxReserveShare    = 0.5             // cât din cash păstrăm cel mult pentru contracte, la licitație
 )
 
 // patient spune dacă, fără niciun avanpost, ne permitem să așteptăm unul mai
@@ -82,12 +83,13 @@ func BidLimit(in AuctionInput) int64 {
 		fraction *= 1 + poolSwing*(1-2*better)
 	}
 
-	// Păstrăm bani de un contract pentru fiecare avanpost, dar cel mult jumătate.
+	// Păstrăm bani de un contract pentru fiecare avanpost, dar cel mult
+	// maxReserveShare din cash (implicit jumătate).
 	reserve := int64(in.Estimate.ContractCost) * int64(in.MyStores+1)
 	if reserve <= 0 {
 		reserve = in.Cash / 4
 	}
-	reserve = min(reserve, in.Cash/2)
+	reserve = min(reserve, int64(float64(in.Cash)*maxReserveShare))
 	limit := int64(float64(in.Cash) * fraction * math.Pow(quality, qualityExponent))
 	limit = marketLimit(in, quality, limit)
 	return max(0, min(limit, in.Cash-reserve))

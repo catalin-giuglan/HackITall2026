@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -29,6 +30,14 @@ type AuctionProfile struct {
 	WaitRounds    int     `json:"rundeDeAsteptat"` // câte runde de la început ignoră
 	Quality       bool    `json:"calitate"`        // limita crește cu nota avanpostului
 	MinQuality    float64 `json:"calitateMinima"`  // sub nota asta nu oferă, decât în ultima treime
+
+	// Opționale (strategii.go). Gol = comportamentul de mai sus.
+	Strategy    string `json:"strategie"` // "allin", "plafon", "valoare", "pereche", "premium" sau "profet"
+	SnipeMs     int    `json:"lunetaMs"`  // o singură ofertă cu atâtea ms înainte de final (200–500)
+	PreferZones bool   `json:"zoneMari"`  // preferă zonele mari, mai ales pe ale lui
+	Monopoly    bool   `json:"monopol"`   // dă mai mult unde sunt puțini rivali
+
+	SecureSecond bool `json:"alDoileaSigur"` // spre final ia al doilea avanpost, oricare ar fi
 }
 
 type PriceProfile struct {
@@ -36,6 +45,8 @@ type PriceProfile struct {
 	Adaptive bool    `json:"adaptiv"`  // urcă la raft gol, coboară la stoc mare
 	Optimal  bool    `json:"optim"`    // preț de profit maxim, calculat din cerere
 	Discount float64 `json:"reducere"` // cu cât coboară sub prețul de profit
+
+	Undercut float64 `json:"subcotare"` // înmulțitorul prețului de profit cât își face reputația; 0 = nu
 }
 
 type SupplyProfile struct {
@@ -43,6 +54,11 @@ type SupplyProfile struct {
 	Duration     int  `json:"durata"`        // a unui contract, în tick-uri
 	Adaptive     bool `json:"adaptiv"`       // ajustează cantitatea după stoc
 	FromDemand   bool `json:"dupaCerere"`    // comandă cât crede că vinde
+
+	// Opționale (strategii.go).
+	Strategy string `json:"strategie"`      // "comuna", "continua" sau "expert"
+	Observed bool   `json:"cererObservata"` // corectează cererea după vânzări
+	NoWaste  bool   `json:"faraRisipa"`     // nu cumpără ce n-ar apuca să vândă
 }
 
 func (p Profile) validate() error {
@@ -59,6 +75,16 @@ func (p Profile) validate() error {
 		return fmt.Errorf("unitatiPeTick >= 1 și durata >= 2")
 	case p.Price.Optimal != p.Supply.FromDemand:
 		return fmt.Errorf("optim și dupaCerere merg împreună")
+	case !slices.Contains([]string{"", "allin", "plafon", "valoare", "pereche", "premium", "profet"}, p.Auction.Strategy):
+		return fmt.Errorf("licitatie.strategie este allin, plafon, valoare, pereche, premium sau profet")
+	case !slices.Contains([]string{"", "comuna", "continua", "expert"}, p.Supply.Strategy):
+		return fmt.Errorf("marfa.strategie este comuna, continua sau expert")
+	case p.Auction.SnipeMs != 0 && (p.Auction.Strategy == "" || p.Auction.SnipeMs < 200 || p.Auction.SnipeMs > 500):
+		return fmt.Errorf("lunetaMs cere o strategie și este între 200 și 500")
+	case p.Supply.Strategy != "" && !p.Supply.FromDemand:
+		return fmt.Errorf("marfa.strategie cere optim și dupaCerere")
+	case p.Price.Undercut < 0 || p.Price.Undercut > 1 || p.Price.Undercut > 0 && p.Supply.Strategy == "":
+		return fmt.Errorf("subcotare este între 0 și 1 și cere marfa.strategie")
 	}
 	return nil
 }

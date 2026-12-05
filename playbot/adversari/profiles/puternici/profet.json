@@ -1,0 +1,6 @@
+{
+  "descriere": "Estimează prețul de câștig din licitațiile închise și soldurile publice și plătește după câte ocazii mai are.",
+  "licitatie": { "strategie": "profet", "fractiune": 0.66, "maxAvanposturi": 2, "secundeInainte": 1.2 },
+  "pret": { "optim": true },
+  "marfa": { "strategie": "expert", "dupaCerere": true, "durata": 1000 }
+}

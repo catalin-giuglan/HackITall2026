@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +38,10 @@ type Config struct {
 	Population        int     `json:"population,omitempty"`
 	Capacity          float64 `json:"capacity,omitempty"`
 	ContractFraction  float64 `json:"contractFraction,omitempty"`
+	// Unul din atâtea avanposturi e în două zone; 0 = cât are harta obișnuită.
+	Overlap int `json:"overlap,omitempty"`
+	// Economia hărții (adversari/harti.go); "" = harta obișnuită.
+	Archetype string `json:"archetype,omitempty"`
 
 	Latency  time.Duration `json:"latencyNs"` // întârziere dus-întors adăugată boților noștri
 	CutSSE   time.Duration `json:"cutSseNs"`  // la cât timp le tăiem fluxul de evenimente
@@ -91,7 +96,7 @@ func parseRun(args []string) (Config, []string, runOptions, error) {
 
 	f := flag.NewFlagSet("run", flag.ContinueOnError)
 	f.String("profil", name, "rapid, standard, extins sau validare")
-	fieldList := f.String("mediu", "", "un singur candidat contra unui câmp de rivali: slab, v1, amestec, puternic, necunoscut, mai multe cu virgulă sau toate")
+	fieldList := f.String("mediu", "", "un singur candidat contra unui câmp de rivali: slab, v1, amestec, puternic, necunoscut, amenintare, contra-<profil>, mai multe cu virgulă sau toate")
 	variants := f.String("variante", "curent", "versiuni separate prin virgulă; prima e referința. nume sau \"nume:--opțiuni mybot\"")
 	f.StringVar(&c.Mode, "mod", c.Mode, "mixt (variantele joacă în același meci) sau separat (câte un bot pe meci)")
 	f.IntVar(&c.Teams, "echipe", c.Teams, "echipe în meci")
@@ -108,6 +113,7 @@ func parseRun(args []string) (Config, []string, runOptions, error) {
 	f.IntVar(&c.Population, "populatie", 0, "locuitori de echipă; 0 = 335")
 	f.Float64Var(&c.Capacity, "capacitate", 0, "capacitatea forajelor față de populație; 0 = 1,875")
 	f.Float64Var(&c.ContractFraction, "fractie-contract", 0, "durata maximă a contractului ca parte din meci; 0 = a serverului")
+	f.IntVar(&c.Overlap, "suprapunere", 0, "unul din atâtea avanposturi e în două zone (1 = toate); 0 = ca de obicei")
 	f.DurationVar(&c.Latency, "latenta", c.Latency, "întârziere dus-întors pentru boții noștri, de ex. 80ms")
 	f.DurationVar(&c.CutSSE, "taie-sse", c.CutSSE, "la cât timp li se taie fluxul de evenimente, de ex. 45s")
 	f.IntVar(&c.Parallel, "paralel", c.Parallel, "meciuri simultane; peste 1 strică puțin timpii măsurați")
@@ -118,6 +124,7 @@ func parseRun(args []string) (Config, []string, runOptions, error) {
 	f.StringVar(&o.maven, "mvn", "", "executabilul maven, pentru construit serverul")
 	f.StringVar(&o.thresholds, "praguri", "", "fișier JSON cu pragurile de regresie")
 	f.StringVar(&o.note, "nota", "", "ce ați schimbat; apare în raport și istoric")
+	f.StringVar(&c.Archetype, "arhetip", "", "economia hărții: "+strings.Join(archetypeNames, ", ")+"; gol = harta obișnuită")
 	if err := f.Parse(args); err != nil {
 		return c, nil, o, err
 	}
@@ -159,6 +166,10 @@ func (c *Config) check(specs []string) error {
 		seen[s] = true
 	}
 	switch {
+	case c.Archetype != "" && !slices.Contains(archetypeNames, c.Archetype):
+		return fmt.Errorf("--arhetip necunoscut %q (%s)", c.Archetype, strings.Join(archetypeNames, ", "))
+	case c.Archetype != "" && c.Overlap > 0:
+		return fmt.Errorf("--arhetip nu merge cu --suprapunere")
 	case len(specs) == 0:
 		return fmt.Errorf("--variante este goală")
 	case c.Mode != "mixt" && c.Mode != "separat":
@@ -204,6 +215,7 @@ const usage = `folosire:
   go run ./bench snapshot <nume> [--nota "..."]    păstrează versiunea curentă
   go run ./bench run [--profil rapid] [--variante v1,curent] [alte opțiuni]
   go run ./bench report <director> [--praguri f.json]   reface raportul
+  go run ./bench cauta [--scenarii 24]             caută scenarii în care botul merge prost
   go run ./bench list                               versiunile păstrate
 `
 
@@ -234,6 +246,8 @@ func main() {
 					_, err = run(ctx, dir, c, specs, o)
 				}
 			}
+		case "cauta":
+			err = searchCommand(ctx, dir, args)
 		case "report":
 			err = reportCommand(dir, args)
 		default:

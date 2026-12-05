@@ -1,0 +1,6 @@
+{
+  "descriere": "Caută zonele mari, mai ales pe ale lui, și vinde mai ieftin până își face reputația.",
+  "licitatie": { "strategie": "allin", "fractiune": 0.62, "maxAvanposturi": 2, "secundeInainte": 2.0, "zoneMari": true },
+  "pret": { "optim": true, "subcotare": 0.75 },
+  "marfa": { "strategie": "comuna", "dupaCerere": true, "durata": 20 }
+}

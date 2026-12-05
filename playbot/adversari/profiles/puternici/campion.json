@@ -1,0 +1,6 @@
+{
+  "descriere": "Cea mai bună combinație: primul foarte bun fără să plătească tot, ofertă mare târzie, zone fără rivali, al doilea sigur, aprovizionare expertă.",
+  "licitatie": { "strategie": "premium", "fractiune": 0.60, "maxAvanposturi": 2, "secundeInainte": 1.0, "monopol": true, "alDoileaSigur": true },
+  "pret": { "optim": true },
+  "marfa": { "strategie": "expert", "dupaCerere": true, "durata": 1000 }
+}

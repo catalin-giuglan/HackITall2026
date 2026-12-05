@@ -1,0 +1,6 @@
+{
+  "descriere": "Un avanpost excepțional cu o ofertă mare în ultima secundă, rezervă pentru al doilea (sigur), aprovizionare expertă.",
+  "licitatie": { "strategie": "premium", "fractiune": 0.66, "maxAvanposturi": 2, "secundeInainte": 1.2 },
+  "pret": { "optim": true },
+  "marfa": { "strategie": "expert", "dupaCerere": true, "durata": 1000 }
+}

@@ -48,6 +48,24 @@ func writeKeys(path string, teams []team) error {
 	return os.WriteFile(path, []byte(out.String()), 0o600)
 }
 
+// writeRoles scrie ce profil joacă fiecare echipă adversă.
+func writeRoles(path string, roles []team) error {
+	var out strings.Builder
+	for _, t := range roles {
+		fmt.Fprintf(&out, "%s\t%s\n", t.Name, t.ApiKey)
+	}
+	return os.WriteFile(path, []byte(out.String()), 0o644)
+}
+
+// contractLimit este durata pe care o cere un profil cu strategie: a lui, dar cel
+// mult limita serverului (implicit 10% din meci). Dacă ghicim greșit, refuzul o spune.
+func contractLimit(wanted, ticks int, fraction float64) int {
+	if fraction <= 0 {
+		fraction = 0.1
+	}
+	return min(wanted, max(2, int(float64(ticks)*fraction)))
+}
+
 func main() {
 	server := flag.String("server", "http://localhost:8080", "adresa serverului")
 	var list entries
@@ -65,6 +83,9 @@ func main() {
 	flag.IntVar(&cfg.population, "populatie", 0, "locuitori de echipă; 0 = 335 (cu --echipe)")
 	flag.Float64Var(&cfg.capacity, "capacitate", 0, "capacitatea forajelor față de populație; 0 = 1,875 (cu --echipe)")
 	flag.Float64Var(&cfg.contractFraction, "fractie-contract", 0, "durata maximă a contractului ca parte din meci; 0 = a serverului")
+	flag.IntVar(&cfg.overlap, "suprapunere", 0, "unul din atâtea avanposturi e în două zone (1 = toate); 0 = ca de obicei (cu --echipe)")
+	flag.StringVar(&cfg.archetype, "arhetip", "", "economia hărții (cu --echipe): "+strings.Join(archetypeNames(), ", ")+"; gol = harta obișnuită")
+	roleFile := flag.String("roluri", "", "fișierul în care se scrie „echipă<tab>profil” pentru fiecare adversar")
 	fill := flag.String("profiluri", "", "profilurile care ocupă locurile, cu virgulă (cu --echipe); gol = "+strings.Join(profileNames(), ","))
 	keyFile := flag.String("chei", "", "fișierul în care se scriu cheile echipelor rezervate")
 	secret := flag.String("admin-secret", "changeme-local", "secretul de administrare al serverului local")
@@ -89,6 +110,16 @@ func main() {
 		os.Exit(2)
 	}
 
+	if cfg.archetype != "" {
+		if _, err := findArchetype(cfg.archetype); err != nil || cfg.overlap > 0 {
+			if err == nil {
+				err = fmt.Errorf("--arhetip își stabilește singur zonele; nu merge cu --suprapunere")
+			}
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
@@ -105,12 +136,30 @@ func main() {
 			os.Exit(1)
 		}
 		prepared, list = m, m.opponents
+		// Înaintea cheilor: bench așteaptă cheile, apoi citește rolurile.
+		if *roleFile != "" {
+			if err := writeRoles(*roleFile, m.roles); err != nil {
+				slog.Error("nu am putut scrie rolurile", "err", err)
+				os.Exit(1)
+			}
+		}
 		if *keyFile != "" {
 			if err := writeKeys(*keyFile, m.reserved); err != nil {
 				slog.Error("nu am putut scrie cheile", "err", err)
 				os.Exit(1)
 			}
 		}
+	}
+
+	// Lungimea meciului o știm din pregătire sau doar dacă --ticks e dat explicit.
+	matchTicks := 0
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "ticks" {
+			matchTicks = cfg.ticks
+		}
+	})
+	if prepared != nil {
+		matchTicks = cfg.ticks
 	}
 
 	// Citim toate profilurile înainte de a porni, ca o greșeală să se vadă imediat.
@@ -127,6 +176,10 @@ func main() {
 		}
 		bots[i] = newBot(vary(profile, *variation, *seed, i+1), client.New(*server, e.key), slog.With("adversar", name))
 		bots[i].variation, bots[i].seed, bots[i].number = *variation, *seed, i+1
+		bots[i].matchTicks = matchTicks
+		if profile.Supply.Strategy != "" && matchTicks > 0 {
+			bots[i].maxDuration = contractLimit(bots[i].maxDuration, matchTicks, cfg.contractFraction)
+		}
 	}
 	slog.Info("variație adversari; același --seed repetă valorile", "seed", *seed, "variatie", *variation)
 

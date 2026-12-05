@@ -20,6 +20,20 @@ type situation struct {
 	minBid    int64
 	quality   float64 // nota avanpostului scos la licitație; 1 = mediu
 	late      bool    // ultima treime de runde
+
+	// Doar pentru profilurile cu strategie.
+	total      int   // câte runde sunt în licitație; 0 = necunoscut
+	start      int64 // banii de pornire
+	rivalCap   int64
+	preference float64       // cât preferă zona; 0 = 1
+	monopoly   float64       // cât de liberă de rivali e zona; 0 = 1
+	snipe      time.Duration // cu cât înainte de final trage lunetistul
+	fired      bool          // a mai oferit în runda asta
+
+	// Doar pentru premium și profet (strategii_pro.go).
+	richest       int64 // soldul celui mai bogat rival care mai poate licita
+	better        int   // avanposturi cel puțin la fel de bune încă nescoase
+	predictedHigh int64 // cu cât se vinde când e disputat
 }
 
 // nextBid întoarce oferta de făcut acum; 0 = nu oferă.
@@ -30,6 +44,9 @@ func nextBid(p AuctionProfile, s situation) int64 {
 	}
 	if s.owned >= limitStores || s.leading || s.roundNo <= p.WaitRounds || s.timeLeft <= 0 {
 		return 0
+	}
+	if p.Strategy != "" {
+		return strategyBid(p, s)
 	}
 	if p.SecondsBefore > 0 && s.timeLeft > time.Duration(p.SecondsBefore*float64(time.Second)) {
 		return 0

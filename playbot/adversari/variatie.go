@@ -33,6 +33,10 @@ func vary(p Profile, v float64, seed uint64, bot int) Profile {
 	}
 	p.Price.Markup *= factor(rng, v/3) // prețul variază mai puțin, să nu iasă în pierdere
 	p.Supply.UnitsPerTick = max(1, int(float64(p.Supply.UnitsPerTick)*factor(rng, v)+0.5))
+	// Tras ultimul, ca profilurile fără lunetă să iasă ca înainte.
+	if p.Auction.SnipeMs > 0 {
+		p.Auction.SnipeMs = max(200, min(500, int(float64(p.Auction.SnipeMs)*factor(rng, v)+0.5)))
+	}
 	return p
 }
 

@@ -42,9 +42,11 @@ type matchConfig struct {
 
 // mapOptions variază harta de test.
 type mapOptions struct {
+	overlap    int     // unul din atâtea avanposturi e în două zone; 0 = cât are harta obișnuită
 	mapSeed    uint64  // 0 = harta obișnuită; altceva = altă hartă, mereu aceeași pentru aceeași sămânță
 	population int     // locuitori de echipă; 0 = 335
 	capacity   float64 // capacitatea forajelor față de populație; 0 = 1,875
+	archetype  string  // arhetipul din harti.go; "" = harta obișnuită
 }
 
 type admin struct {
@@ -108,6 +110,7 @@ type match struct {
 	teamIds   []int64
 	opponents []entry
 	reserved  []team // cu chei noi, fără adversar
+	roles     []team // echipele cu adversar; ApiKey ține aici numele profilului
 }
 
 // prepare creează tot ce trebuie și publică jocul. Nu atinge un meci în curs.
@@ -143,6 +146,7 @@ func (a *admin) prepare(ctx context.Context, cfg matchConfig, profiles []string)
 		}
 		i -= cfg.reserved
 		m.opponents = append(m.opponents, entry{profiles[i%len(profiles)], t.ApiKey})
+		m.roles = append(m.roles, team{Id: t.Id, Name: t.Name, ApiKey: profiles[i%len(profiles)]})
 	}
 
 	var created struct {
@@ -242,6 +246,12 @@ func (a *admin) ensureMap(ctx context.Context, cfg matchConfig) (int64, error) {
 	name := fmt.Sprintf("Concurs %d-%d", cfg.outposts, cfg.teams)
 	if cfg.mapOptions != (mapOptions{}) {
 		name += fmt.Sprintf(" s%d p%d c%g", cfg.mapSeed, cfg.population, cfg.capacity)
+		if cfg.overlap > 0 {
+			name += fmt.Sprintf(" o%d", cfg.overlap)
+		}
+		if cfg.archetype != "" {
+			name += " a:" + cfg.archetype
+		}
 	}
 	var maps []struct {
 		Id   int64  `json:"id"`
@@ -309,7 +319,15 @@ type world struct {
 // locuitori de echipă și 7 foraje care acoperă împreună de 1,875 ori populația.
 // Cu o sămânță de hartă, capacitățile, zonele și forajele ies altele, ca să
 // verificăm botul pe hărți pe care nu l-am reglat. Fără geometrie și fără hazard.
+// Un arhetip (verificat deja de main) trece prin buildArchetype.
 func buildWorld(outposts, teams int, o mapOptions) world {
+	if o.archetype != "" {
+		a, err := findArchetype(o.archetype)
+		if err != nil {
+			panic(err)
+		}
+		return buildArchetype(a, outposts, teams, o)
+	}
 	if o.population <= 0 {
 		o.population = 335
 	}
@@ -351,6 +369,9 @@ func buildWorld(outposts, teams int, o mapOptions) world {
 		random.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
 	}
 	twoZones := between(5, 3, 8) // unul din atâtea e în două zone
+	if o.overlap > 0 {
+		twoZones = o.overlap // după tragere, ca restul hărții să rămână la fel
+	}
 	for i, index := range order {
 		name := w.stores[index].Name
 		w.zones[i%zones].Stores = append(w.zones[i%zones].Stores, name)

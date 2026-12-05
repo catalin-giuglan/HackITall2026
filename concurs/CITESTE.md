@@ -1,16 +1,26 @@
 # Botul de concurs
 
-Fiecare variantă are folderul ei, cu `mybot.exe` și instrucțiunile de pornire. `mybot.exe`
-(Windows, 64 de biți) este construit din commit-ul `a1af21c` și nu cere Go sau Java.
+Fiecare variantă are folderul ei, cu `mybot.exe` și instrucțiunile de pornire. Programele sunt
+pentru Windows pe 64 de biți și nu cer Go sau Java. A și B sunt construite din commit-ul
+`a1af21c`; D are alt `mybot.exe`, construit mai târziu, cu un reglaj în plus.
 
-| folder | variantă | când |
+| folder | variantă | ce face |
 |---|---|---|
-| [A-de-baza](A-de-baza/CITESTE.md) | valorile implicite | runda 1 și în mod normal |
-| [B-adaptare-piata](B-adaptare-piata/CITESTE.md) | cu adaptare la piață | rezervă, vezi mai jos |
+| [A-de-baza](A-de-baza/CITESTE.md) | valorile implicite | licitație prudentă |
+| [B-adaptare-piata](B-adaptare-piata/CITESTE.md) | cu adaptare la piață | ca A, urcă limita dacă avanposturile bune se vând scump |
+| [D-avanpost-bun](D-avanpost-bun/CITESTE.md) | avanpost bun | dă mult mai mult pe avanposturile foarte bune |
 
-## Când trecem la B
+## Ce variantă pornim
 
-După runda 1, ne uităm în terminal la licitație:
+**Runda 1: D.** Dacă vedem că ceilalți licitează puțin (avanposturile cu `calitate` de la 1,2 în
+sus pleacă ieftin, mult sub `limita` noastră, sau rămân fără oferte), trecem la A: D ar plăti
+degeaba mai mult. Regula e o judecată, nu a fost testată.
+
+Schimbăm numai între runde, nu în timpul unui meci.
+
+## Dacă jucăm cu A: când trecem la B
+
+După fiecare rundă, ne uităm în terminal la licitație:
 
 - `runda deschisă` arată `calitate` și `limita` noastră;
 - `runda închisă` arată `castigator` și `suma`.
@@ -19,14 +29,12 @@ Trecem la B doar dacă avanposturi cu `calitate` de la 1,2 în sus au plecat de 
 alții pe sume peste `limita` noastră, iar noi am rămas cu avanposturi slabe sau cu unul singur.
 Dacă am luat două avanposturi bune, rămânem pe A. Un loc slab din alt motiv nu se repară cu B.
 
-Schimbăm numai între runde, nu în timpul unui meci.
-
 ## La fiecare dintre cele 3 runde
 
 - Botul se închide singur la finalul meciului. **Porniți-l din nou înainte de fiecare rundă.**
 - Porniți-l înainte să înceapă licitația. Pornit la mijlocul ei, joacă în continuare, dar
   nu mai știe câte runde au trecut și cumpără mai prudent.
-- Rulați **un singur bot** cu aceeași cheie, de pe un singur laptop. Niciodată A și B deodată.
+- Rulați **un singur bot** cu aceeași cheie, de pe un singur laptop. Niciodată două variante deodată.
 - Dacă se închide în timpul meciului, dați din nou aceeași comandă.
 - Cheia se scrie doar în terminal. Nu o puneți în fișiere din proiect și nu o trimiteți pe Git.
 - Nu adăugați alte opțiuni față de cele din comanda variantei.
@@ -52,6 +60,12 @@ go build -trimpath -o ..\concurs\A-de-baza\mybot.exe ./cmd/mybot
 
 ```powershell
 Copy-Item ..\concurs\A-de-baza\mybot.exe ..\concurs\B-adaptare-piata\mybot.exe
+```
+
+D cere codul cu reglajul `maxReserveShare`:
+
+```powershell
+go build -trimpath -o ..\concurs\D-avanpost-bun\mybot.exe ./cmd/mybot
 ```
 
 Nu construiți din `main`: acolo nu este această variantă a botului.

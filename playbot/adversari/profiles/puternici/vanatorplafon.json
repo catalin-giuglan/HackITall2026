@@ -1,0 +1,6 @@
+{
+  "descriere": "Estimează cât pot da rivalii din solduri și dă cu 1 peste, în ultima secundă, pe avanposturile bune.",
+  "licitatie": { "strategie": "plafon", "fractiune": 0.62, "maxAvanposturi": 2, "secundeInainte": 1.0 },
+  "pret": { "optim": true },
+  "marfa": { "strategie": "comuna", "dupaCerere": true, "durata": 20 }
+}

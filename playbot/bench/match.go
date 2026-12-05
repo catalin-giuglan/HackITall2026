@@ -73,6 +73,8 @@ type Match struct {
 	Order     []string `json:"auctionOrder,omitempty"` // ordinea în care s-au licitat avanposturile
 	Cuts      int      `json:"sseCuts,omitempty"`
 	Bots      []Bot    `json:"bots"`
+	// Clasamentul final al tuturor echipelor.
+	Standings []Standing `json:"standings,omitempty"`
 }
 
 type runtimeTools struct {
@@ -148,6 +150,7 @@ func playMatch(ctx context.Context, tools runtimeTools, c Config, variants []Var
 		}
 	}
 
+	roleFile := filepath.Join(dir, "roluri.tsv")
 	keyFile := filepath.Join(dir, "chei.tmp")
 	defer os.Remove(keyFile)
 	reserved := len(p.Slots) - 1 + len(tools.rivals)
@@ -158,7 +161,11 @@ func playMatch(ctx context.Context, tools runtimeTools, c Config, variants []Var
 		"--rezervate", strconv.Itoa(reserved), "--chei", keyFile,
 		"--variatie", fmt.Sprint(c.OpponentVariation), "--seed", strconv.FormatUint(p.Seed, 10),
 		"--harta-seed", strconv.FormatUint(p.MapSeed, 10), "--populatie", strconv.Itoa(c.Population),
-		"--capacitate", fmt.Sprint(c.Capacity), "--fractie-contract", fmt.Sprint(c.ContractFraction)}
+		"--capacitate", fmt.Sprint(c.Capacity), "--fractie-contract", fmt.Sprint(c.ContractFraction),
+		"--suprapunere", strconv.Itoa(c.Overlap), "--roluri", roleFile}
+	if c.Archetype != "" {
+		args = append(args, "--arhetip", c.Archetype)
+	}
 	if len(c.Opponents) > 0 {
 		args = append(args, "--profiluri", strings.Join(c.Opponents, ","))
 	}
@@ -235,6 +242,13 @@ func playMatch(ctx context.Context, tools runtimeTools, c Config, variants []Var
 			return fail(fmt.Errorf("meci neterminat în %v: %w", c.timeout(), ctx.Err()))
 		}
 	}
+	// Adversarii mai au de citit ultimul tick; altfel îi oprim în mijlocul lui.
+	if adversariesDone != nil {
+		select {
+		case <-adversariesDone:
+		case <-time.After(5 * time.Second):
+		}
+	}
 	// Un rival oprit cu eroare ar face mediul mai ușor decât îl credem.
 	for i, r := range rivals {
 		select {
@@ -255,6 +269,17 @@ func playMatch(ctx context.Context, tools runtimeTools, c Config, variants []Var
 	if err != nil {
 		return fail(err)
 	}
+	roles, err := readRoles(roleFile)
+	if err != nil {
+		return fail(err)
+	}
+	for slot, v := range p.Slots {
+		roles[teams[slot]] = Role{kindCandidate, variants[v].Label}
+	}
+	for i, v := range tools.rivals {
+		roles[teams[len(p.Slots)+i]] = Role{kindRival, v.Label}
+	}
+	result.Standings = finalStandings(standings, status, roles)
 	for slot, v := range p.Slots {
 		var report telemetry.Report
 		metricsErr := readJSON(filepath.Join(dir, fmt.Sprintf("metrics-%02d.json", slot)), &report)
