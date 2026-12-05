@@ -129,7 +129,7 @@ func averageCapacity(m *MapModel) float64 {
 func zonesPerStore(m *MapModel) float64 {
 	sum, n := priorZonesPerStore*priorWeight, priorWeight
 	for _, o := range m.Outposts {
-		if len(o.Zones) > 0 {
+		if len(o.Zones) > 0 || o.membershipKnown {
 			sum += float64(len(o.Zones))
 			n++
 		}
@@ -202,7 +202,7 @@ func expectedOthers(m *MapModel, zone, self string, share float64, exclude ...st
 			weight = 0
 		}
 		switch {
-		case len(o.Zones) == 0:
+		case len(o.Zones) == 0 && !o.membershipKnown:
 			others += weight * chance
 		case slices.Contains(o.Zones, zone):
 			others += weight
@@ -213,6 +213,9 @@ func expectedOthers(m *MapModel, zone, self string, share float64, exclude ...st
 
 // demandByZones calculează M din zonele avanpostului, dacă le știm.
 func demandByZones(m *MapModel, o *Outpost) (demand float64, ok bool) {
+	if o.membershipKnown && len(o.Zones) == 0 {
+		return 0, true
+	}
 	share := ownedShare(m)
 	for _, z := range o.Zones {
 		population, found := m.Population[z]

@@ -290,7 +290,8 @@ func (r *Runner) onAuction(ctx context.Context) {
 	if !ok {
 		return
 	}
-	// Serverul poate înregistra oferta chiar dacă răspunsul se pierde.
+	// Marcăm înainte de POST: serverul poate înregistra oferta chiar dacă
+	// răspunsul se pierde. Evenimentele SSE nu resetează această evidență.
 	if r.bidAttempts == nil {
 		r.bidAttempts = make(map[int64]struct{})
 	}
