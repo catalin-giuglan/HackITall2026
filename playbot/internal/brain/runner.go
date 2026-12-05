@@ -205,7 +205,7 @@ func (r *Runner) onAuctionEvent(ctx context.Context, a client.AuctionEvent) {
 	in := r.auctionInput(a)
 	r.observeRoundOpen(a, in)
 	slog.Info("runda deschisă", "avanpost", a.StoreName, "calitate", math.Round(in.Estimate.Quality*100)/100,
-		"limita", BidLimit(in), "marja", in.Margin, "obligatoriu", in.MustBid, "avem", in.MyStores,
+		"limita", BidLimit(in), "marja", in.Margin, "obligatoriu", in.MustBid, "asteptam", in.MustBid && waiting(in), "avem", in.MyStores,
 		"mai_bune", in.Pool.Better, "ramase", in.Pool.Remaining, "runde_pierdute", r.blind)
 }
 
@@ -259,6 +259,7 @@ func (r *Runner) auctionInput(a client.AuctionEvent) AuctionInput {
 		TotalStores: len(m.Outposts),
 		Margin:      SafetyMargin(m, a.StoreName, mine),
 		MustBid:     MustBid(m, a.StoreName, mine) || (r.blind && mine == 0),
+		Blind:       r.blind,
 		Rivals:      r.World.rivals(),
 		Settings:    m.Settings,
 	}
