@@ -22,7 +22,23 @@ var (
 	raiseShare        = 1.0 / 6         // pasul peste oferta rivalului, din limită
 	poolSwing         = 0.25            // cât mută limita locul avanpostului între cele rămase
 	secondMaxBetter   = 0.4             // al doilea: nu dacă o parte mai mare din rest e mai bună
+	mustMinQuality    = 0.0             // cât timp avem răbdare, nu luăm sub atât doar de siguranță; 0 = fără răbdare
+	mustLastShare     = 0.5             // răbdarea se termină când rămâne această parte din runde
 )
+
+// patient spune dacă, fără niciun avanpost, ne permitem să așteptăm unul mai
+// bun. Cât e true nu luptăm disperat și nu oferim minimul pe avanposturi slabe.
+// Renunțăm la garanția din safety.go în schimbul calității, deci e oprită
+// implicit. Un bot care a pierdut runde nu știe câte au rămas și nu așteaptă.
+func patient(in AuctionInput) bool {
+	return mustMinQuality > 0 && in.MyStores == 0 && !in.Blind && in.TotalStores > 0 &&
+		float64(in.RoundsLeft) > mustLastShare*float64(in.TotalStores)
+}
+
+// waiting spune că lăsăm runda asta să treacă, deși siguranța ar cere o ofertă.
+func waiting(in AuctionInput) bool {
+	return patient(in) && in.Estimate.Quality < mustMinQuality
+}
 
 // BidLimit este cel mai mult cât vrem să dăm pentru avanpostul curent.
 func BidLimit(in AuctionInput) int64 {
@@ -37,7 +53,7 @@ func BidLimit(in AuctionInput) int64 {
 	if late {
 		minQuality = 0
 	}
-	if in.MyStores == 0 && in.Margin <= 0 {
+	if in.MyStores == 0 && in.Margin <= 0 && !patient(in) {
 		return max(0, min(int64(float64(in.Cash)*desperateFraction), auctionBudget(in)))
 	}
 	if quality < minQuality {
@@ -119,7 +135,7 @@ func DecideBid(in AuctionInput) (amount int64, ok bool) {
 	ceiling := min(limit, budget)
 	if minBid > ceiling || high >= ceiling {
 		// Păstrăm oferta minimă de calificare dacă runda e încă liberă.
-		if in.MustBid && high == 0 {
+		if in.MustBid && high == 0 && !waiting(in) {
 			return minBid, true
 		}
 		return 0, false

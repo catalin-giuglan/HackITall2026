@@ -27,6 +27,7 @@ func TestAuctionParamDefaults(t *testing.T) {
 		"firstFraction": 0.30, "secondFraction": 0.25, "desperateFraction": 0.60,
 		"maxQuality": 2, "qualityExponent": 1, "firstMinQuality": 0.7, "secondMinQuality": 0.9,
 		"openingShare": 0.5, "raiseShare": 1.0 / 6, "poolSwing": 0.25, "secondMaxBetter": 0.4,
+		"mustMinQuality": 0, "mustLastShare": 0.5,
 	}
 	if len(want) != len(auctionNumbers) || bidWindow != 2*time.Second {
 		t.Fatalf("parametri: %d, fereastră %v", len(auctionNumbers), bidWindow)

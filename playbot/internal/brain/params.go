@@ -28,6 +28,8 @@ var auctionNumbers = map[string]struct {
 	"raiseShare":        {&raiseShare, 1},
 	"poolSwing":         {&poolSwing, 1},
 	"secondMaxBetter":   {&secondMaxBetter, 1},
+	"mustMinQuality":    {&mustMinQuality, 0},
+	"mustLastShare":     {&mustLastShare, 1},
 }
 
 // tradeNumbers sunt reglajele de prețuri (pricing.go).
