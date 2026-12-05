@@ -53,6 +53,11 @@ var fields = []field{
 		{"rivali:--param qualityExponent=2 --param firstFraction=0.4", 2},
 		{"rivali:--param firstFraction=0.45 --param secondFraction=0.4", 2},
 	}, opponents: []string{"analist", "razboinic", "vanator"}},
+	{name: "premium-agresiv", text: "mediul puternic cu plafoane mai mari pentru ofertele la foraj", rivals: []rivalGroup{
+		{"v1:--param maxPremium=12", 3},
+		{"rivali:--param qualityExponent=2 --param firstFraction=0.4 --param maxPremium=12", 2},
+		{"rivali:--param firstFraction=0.45 --param secondFraction=0.4 --param maxPremium=12", 2},
+	}, opponents: []string{"analist", "razboinic", "vanator"}},
 	// Ținut deoparte: nu reglăm nimic după el. Se rulează doar la final.
 	{name: "necunoscut", text: "stiluri și hărți nefolosite la reglaj", maps: []uint64{101, 102, 103}, rivals: []rivalGroup{
 		// lunetist cu judecată

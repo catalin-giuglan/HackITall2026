@@ -26,8 +26,9 @@ func TestAuctionParamDefaults(t *testing.T) {
 	want := map[string]float64{
 		"firstFraction": 0.30, "secondFraction": 0.25, "desperateFraction": 0.60,
 		"maxQuality": 2, "qualityExponent": 1, "firstMinQuality": 0.7, "secondMinQuality": 0.9,
-		"openingShare": 0.5, "raiseShare": 1.0 / 6, "poolSwing": 0.25, "secondMaxBetter": 0.4,
-		"mustMinQuality": 0, "mustLastShare": 0.5,
+		"openingShare": 0.5, "secondOpeningShare": 0, "raiseShare": 1.0 / 6, "poolSwing": 0.25, "secondMaxBetter": 0.4,
+		"secondProfitShare": 0,
+		"mustMinQuality":    0, "mustLastShare": 0.5, "desperateLastShare": 0.2,
 	}
 	if len(want) != len(auctionNumbers) || bidWindow != 2*time.Second {
 		t.Fatalf("parametri: %d, fereastră %v", len(auctionNumbers), bidWindow)
@@ -50,7 +51,9 @@ func TestSetAuctionParam(t *testing.T) {
 		t.Errorf("firstMinQuality %v, bidWindow %v", firstMinQuality, bidWindow)
 	}
 	for _, spec := range []string{"firstFraction", "nuexista=1", "firstFraction=1.5",
-		"firstFraction=-0.1", "firstFraction=NaN", "maxQuality=+Inf", "bidWindow=0s", "bidWindow=2"} {
+		"firstFraction=-0.1", "firstFraction=NaN", "maxQuality=+Inf", "bidWindow=0s", "bidWindow=2",
+		"secondOpeningShare=-0.01", "secondOpeningShare=1.01",
+		"secondProfitShare=-0.01", "secondProfitShare=1.01", "secondProfitShare=NaN"} {
 		if err := SetAuctionParam(spec); err == nil {
 			t.Errorf("%q ar fi trebuit respins", spec)
 		}

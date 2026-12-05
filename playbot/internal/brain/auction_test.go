@@ -116,6 +116,53 @@ func TestOpeningShareChangesFirstOfferAgainstLowBid(t *testing.T) {
 	}
 }
 
+func TestSecondOpeningShareOnlyRaisesEligibleOffers(t *testing.T) {
+	restoreParams(t)
+	tests := []struct {
+		name        string
+		change      func(*AuctionInput)
+		wantDefault int64
+		wantEnabled int64
+	}{
+		{"second outpost", func(in *AuctionInput) { in.MyStores = 1 }, 12500, 20000},
+		{"second outpost with a low rival bid", func(in *AuctionInput) {
+			in.MyStores, in.Round.CurrentHighBid = 1, 4000
+		}, 12500, 20000},
+		{"first outpost", func(in *AuctionInput) {}, 15000, 15000},
+		{"weak second outpost late", func(in *AuctionInput) {
+			in.MyStores, in.Estimate.Quality, in.RoundsLeft = 1, 0.8, 5
+		}, 10000, 10000},
+		{"server cap", func(in *AuctionInput) {
+			in.MyStores, in.Settings.MaxBid = 1, 16000
+		}, 12500, 16000},
+		{"rival cash cap", func(in *AuctionInput) {
+			in.MyStores, in.Rivals[0].Cash = 1, 15000
+		}, 12500, 15001},
+		{"contract reserve", func(in *AuctionInput) {
+			in.MyStores, in.Estimate.Quality, in.Estimate.ContractCost = 1, 2, 60000
+			in.Luck.Amount = 0.5
+		}, 37500, 50000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := round()
+			tt.change(&in)
+			set(t, "secondOpeningShare=0")
+			limit := BidLimit(in)
+			if got, ok := DecideBid(in); !ok || got != tt.wantDefault {
+				t.Fatalf("default offer = %d (%v), want %d", got, ok, tt.wantDefault)
+			}
+			set(t, "secondOpeningShare=0.8")
+			if got, ok := DecideBid(in); !ok || got != tt.wantEnabled {
+				t.Errorf("experimental offer = %d (%v), want %d", got, ok, tt.wantEnabled)
+			}
+			if got := BidLimit(in); got != limit {
+				t.Errorf("auction limit changed from %d to %d", limit, got)
+			}
+		})
+	}
+}
+
 func TestMinimumOfferRespectsBudget(t *testing.T) {
 	for _, path := range []struct {
 		name   string
@@ -143,6 +190,54 @@ func TestMinimumOfferRespectsBudget(t *testing.T) {
 			in.Settings.MinBid, in.Settings.MaxBid = 10, 9
 			if got, ok := DecideBid(in); ok || got != 0 {
 				t.Errorf("ofertă %d (%v) deși maximul serverului e sub minim", got, ok)
+			}
+		})
+	}
+}
+
+func TestSecondProfitCapOnlyLimitsKnownSecondOutpost(t *testing.T) {
+	restoreParams(t)
+	tests := []struct {
+		name        string
+		change      func(*AuctionInput)
+		wantDefault int64
+		wantCapped  int64 // 0 means no bid
+	}{
+		{"second outpost", func(in *AuctionInput) { in.MyStores = 1 }, 12500, 8000},
+		{"first outpost", func(in *AuctionInput) {}, 15000, 15000},
+		{"unknown forecast", func(in *AuctionInput) {
+			in.MyStores, in.SecondMarginalValueKnown = 1, false
+		}, 12500, 12500},
+		{"offer at the profit cap", func(in *AuctionInput) {
+			in.MyStores, in.Round.CurrentHighBid = 1, 8000
+		}, 12500, 0},
+		{"uncontested below the server minimum", func(in *AuctionInput) {
+			in.MyStores, in.Rivals[0].Stores = 1, 2
+			in.SecondMarginalValue = 3.99
+		}, 1, 0},
+		{"uncontested above the server minimum", func(in *AuctionInput) {
+			in.MyStores, in.Rivals[0].Stores = 1, 2
+		}, 1, 1},
+		{"server cap remains lower", func(in *AuctionInput) {
+			in.MyStores, in.Settings.MaxBid = 1, 5000
+		}, 5000, 5000},
+		{"contract reserve remains lower", func(in *AuctionInput) {
+			in.MyStores, in.Cash, in.Estimate.Quality = 1, 12000, 2
+			in.Round.CurrentHighBid = 5999
+		}, 6000, 6000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := round()
+			in.SecondMarginalValue, in.SecondMarginalValueKnown = 32003, true
+			tt.change(&in)
+			set(t, "secondProfitShare=0")
+			if got, ok := DecideBid(in); got != tt.wantDefault || !ok {
+				t.Fatalf("default offer = %d (%v), want %d", got, ok, tt.wantDefault)
+			}
+			set(t, "secondProfitShare=0.25")
+			if got, ok := DecideBid(in); got != tt.wantCapped || ok != (tt.wantCapped > 0) {
+				t.Errorf("capped offer = %d (%v), want %d", got, ok, tt.wantCapped)
 			}
 		})
 	}

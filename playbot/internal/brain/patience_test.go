@@ -59,6 +59,36 @@ func TestPatienceEnds(t *testing.T) {
 	}
 }
 
+// La sfârșitul răbdării marja e negativă: oferim minimul, nu jumătate din
+// limita disperată. Disperarea rămâne pentru ultimele runde.
+func TestPatienceEndDoesNotOverpay(t *testing.T) {
+	restoreParams(t)
+	mustMinQuality = 0.9
+	in := weakMust(-3)
+	in.RoundsLeft = 20
+	if got, ok := DecideBid(in); !ok || got != 1 {
+		t.Errorf("imediat după răbdare: %d (%v), așteptat 1", got, ok)
+	}
+	// Pe unul mediu se licitează obișnuit.
+	in.Estimate.Quality = 1
+	if got := BidLimit(in); got != 30000 {
+		t.Errorf("limita pe un avanpost mediu: %d", got)
+	}
+	for name, change := range map[string]func(in *AuctionInput){
+		"ultimele runde": func(in *AuctionInput) { in.RoundsLeft = 8 },
+		"runde pierdute": func(in *AuctionInput) { in.Blind = true },
+		"fără răbdare":   func(in *AuctionInput) { mustMinQuality = 0 },
+	} {
+		in := weakMust(-3)
+		in.RoundsLeft = 20
+		change(&in)
+		if got := BidLimit(in); got != 60000 {
+			t.Errorf("%s: limita disperată: %d", name, got)
+		}
+		mustMinQuality = 0.9
+	}
+}
+
 // Cu răbdare, dacă măcar un avanpost din a doua parte nu e cerut de nimeni,
 // tot terminăm cu unul. Garanția completă din safety.go nu mai există.
 func TestPatienceStillBuysLate(t *testing.T) {

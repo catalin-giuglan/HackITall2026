@@ -1,3 +1,5 @@
+# AGENTS.md defines when to delegate and what evidence each assignment must return.
+# Role-specific instructions live in .codex/agents/.
 [agents]
 enabled = true
 max_concurrent_threads_per_session = 2

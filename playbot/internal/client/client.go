@@ -20,6 +20,7 @@ type Client struct {
 
 	idleTimeout time.Duration // silence after which the stream reconnects; 0 = default
 	dropped     atomic.Int64  // stream events discarded because the reader was behind
+	latestTick  atomic.Int64  // highest gameplay tick read, even while the consumer is behind
 
 	// OnStream, when set, is told when the stream connects and when it is lost.
 	// It runs on the stream goroutine. Set it before StreamEvents.
@@ -31,6 +32,9 @@ func (c *Client) SetTransport(rt http.RoundTripper) { c.http.Transport = rt }
 
 // Dropped is how many stream events were discarded so far.
 func (c *Client) Dropped() int64 { return c.dropped.Load() }
+
+// LatestGameplayTick is the newest playing or finished tick read from SSE.
+func (c *Client) LatestGameplayTick() int64 { return c.latestTick.Load() }
 
 // New creates a Client for the given server URL and team API key.
 func New(baseURL, apiKey string) *Client {

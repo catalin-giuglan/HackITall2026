@@ -86,6 +86,123 @@ Limite: adversarii sunt profiluri de test, ordinea licitației nu se poate fixa,
 - În benchmarkul `20261205-124824-rapid-puternic` am rulat același binar cu `0.5` și `0.75`. Scenariul a avut 20 de echipe, 40 de avanposturi, harta cu seed 0, 30 de tick-uri la 2 secunde, licitații de 2 secunde și buget de 100.000. Ambele variante s-au calificat cu 2 avanposturi. Logurile arată 17, respectiv 9 trimiteri, fiecare pentru un avanpost distinct.
 - Cu `0.5` scorul a fost 166.240, iar soldul după licitații 81.820. Cu `0.75` scorul a fost 148.701, iar soldul după licitații 56.469. Este o singură pereche de meciuri separate, cu ordine de licitație aleatorii. Rezultatul susține păstrarea lui `0.5` ca reper până la comparații suplimentare, fără a stabili o diferență generală de performanță.
 
+## Licitații cu adversari puternici, 5 decembrie 2026
+
+Rularea 20261205-133404-standard-puternic a încheiat 48 din 48 de meciuri. A folosit 20 de echipe, 40 de avanposturi, hărțile 0 și 1, 150 de tick-uri la 500 ms, licitații de 3 secunde și buget de 100.000. Fiecare variantă s-a calificat în 12 din 12 meciuri.
+
+| Variantă | Scor median | Meciuri cu 2 avanposturi | Runde cu tentative repetate |
+|---|---:|---:|---:|
+| v1 (84356ea) | 501.452 | 11/12 | 49 |
+| 3db778c, mustMinQuality=0.7 | 312.150 | 2/12 | 0 |
+| 3db778c, mustMinQuality=0.9 | 332.254 | 0/12 | 0 |
+| 3db778c, mustMinQuality=0.9 și maxQuality=1.5 | 288.017 | 2/12 | 0 |
+
+Meciurile sunt grupate după hartă și seed-ul adversarilor, cu ordine de licitație aleatorii. Comparația nu izolează efectul răbdării, deoarece lipsește 3db778c cu parametrii impliciți, iar v1 a putut trimite mai multe oferte în aceeași rundă. Rata de achiziție a celui de-al doilea avanpost și prețul primului sunt ipoteze de investigat cu un candidat conform, pe cel puțin trei hărți, la tick-uri de 2 secunde.
+
+La verificare, Cata (90520f2) folosea o pauză între oferte, iar hack-sap-day2 (3db778c) avea protecția per roundId și rezerva pentru aprovizionare în calculul plafonului. Verifică aceste două protecții pe binarul de concurs înainte de a accepta un rezultat de performanță.
+
+## Consolidarea candidatului pe bot-improvements-day2
+
+Baza de lucru este Cata, commit 90520f2. Snapshotul local p0-pre-90520f2 are SHA-256 cu prefixul f69599ba1a9e, identic cu executabilul din rularea de la 15:31. Rularea din 20261205-153115-standard-puternic a calificat toate cele 48 de variante-meci, dar toate variantele au repetat tentative în aceeași rundă. Configurația implicită 90520f2 a avut oferte multiple acceptate în 35 de runde, inclusiv în 11 dintre cele 12 achiziții ale celui de-al doilea avanpost. Folosim rezultatul drept comparație istorică.
+
+| Prioritate | Constatare și acțiune |
+|---|---|
+| P0, regulă și calificare | Am reprodus câte două POST-uri pentru același roundId după acceptare, HTTP 400 și răspuns pierdut. Runner marchează tentativa înainte de rețea și o păstrează la replay și la reconectare SSE. Confirmă proprietarul prin REST. Rezerva de aprovizionare și limitele serverului se aplică și ofertelor minime și de urgență. Deadline-ul POST este cel mai apropiat dintre limita locală și sfârșitul rundei. Evidența rămâne în memoria procesului. |
+| P0, tranzacționare | Un prim PUT eșuat putea fi urmat de comandă fără preț pozitiv confirmat. Comanda așteaptă confirmarea pentru produsul respectiv. Un preț pozitiv confirmat anterior rămâne disponibil dacă o actualizare eșuează. |
+| P0, contracte și final | Contractele în coadă expiră înaintea activării la EndTick. Botul solicită anularea până la EndTick−1, înaintea operațiilor de preț și aprovizionare. Limita serverului de 2 tick-uri permite o livrare cu activare imediată. Durata 1 nu produce livrări. Dacă orizontul configurat este atins, oprirea comenzilor rămâne activă. |
+| P1, lichiditate și stoc | Al doilea avanpost consumă capital și capacitate suplimentare. Planificatorul poate concentra lichiditatea pe primul avanpost din instantaneu. Măsoară cash după primele comenzi și profitul marginal al celui de-al doilea înainte de schimbarea alocării. Capacitatea raftului este comună tuturor produselor. Când se schimbă produsul, spațiul ocupat de celelalte trebuie inclus în prognoză. |
+| P1, furnizori și prețuri | O coadă poate indica lipsa capacității fizice. Separă acest caz de o ofertă cu premium insuficient înainte de a mări prețul sau a împărți comanda. Costul efectiv al contractelor active întârziate depinde de EndTick−StartTick. Cererea este rotunjită pe fiecare zonă în Java, iar reputația depinde și de cererea servită. Testează prețuri discrete și costul marginal doar pe un reper conform. |
+| P1, runtime | Citirea proprietarilor și a soldului se face sincron în licitație. La pierderea răspunsului unei comenzi, instantaneul SSE este necesar pentru reconciliere. Reproducerea stării vechi și a comenzilor ambigue este următorul test înainte de modificarea buclei de procesare. |
+| P2, optimizare | Calitatea relativă și cash-ul determină oferta curentă. Profitul absolut, costul marginal al celui de-al doilea avanpost, diversificarea și alegerea prețului în jurul valorii terminale sunt ipoteze de comparat separat. Păstrăm răbdarea dezactivată implicit. |
+
+Controlul p0-auction-90520f2 a terminat 3/3 meciuri în 20261205-180214-standard-puternic. Au fost 20 de echipe, 40 de avanposturi, hărțile 101–103, licitații de 2 secunde, 45 de tick-uri la 2 secunde, buget de 100.000, plafon de contracte de 9 tick-uri și 7 rivali din snapshoturi plus 12 adversari de test. Scorurile au fost 183.855, 134.662 și 248.706 (mediană 183.855). Numărul de avanposturi a fost 2, 1 și 2, cu maximum o tentativă pe rundă. Rivalii istorici pot licita repetat. Serverul folosește o ordine aleatorie a licitațiilor.
+
+### Comparații și decizie
+
+- 20261205-180630-standard-puternic a rulat 8/8 meciuri separate. Același binar p0-hardened-90520f2 (869a6253edd0) a jucat pe hărțile 101 și 102, cu 20 de echipe, 40 de avanposturi, 500 de tick-uri la 500 ms, licitații de 2 secunde, buget de 100.000 și plafon server de 50. Toate variantele s-au calificat de două ori, cu zero tentative repetate și zero tick-uri ratate. Contractele la plafonul cerut au fost 358 din 364 pentru 10, 259 din 272 pentru 20, 63 din 69 pentru 35 și 101 din 125 pentru 50.
+- 20261205-180915-standard a comparat patru copii din fiecare snapshot, pe hărțile 104–106, în trei meciuri comune la 2 secunde și 35 de tick-uri. Toate cele 24 de participări s-au calificat. Mediana a fost 147.520 pentru control și 148.250 pentru p0-hardened. Cel mai slab scor a crescut de la 108.633 la 117.479, iar media a scăzut de la 153.837 la 151.453. Au fost zero tentative repetate.
+- 20261205-180713-standard-puternic a comparat o pereche pe harta 103, cu latență de 80 ms, tăieri SSE la 45 s și capacitate 0,8. Controlul a avut 56.265 și un avanpost, p0-hardened a avut 82.658 și două. Ambele s-au calificat, cu câte patru întreruperi și zero tentative repetate. Controlul nu a activat niciunul dintre cele 14 contracte. Candidatul a activat 16 din 35. Ordinea licitațiilor diferă. Trei anulări confirmate au fost retrimise după replay și au primit 409. Regresia cu două instantanee identice a reprodus cererea dublă, iar p0-release reține anularea confirmată pe ID.
+- 20261205-181552-standard-puternic a testat p0-release-90520f2 (1fecceac20eb) în aceleași condiții adverse, pe hărțile 103, 107 și 108. Rezultat 3/3 calificate, câte două avanposturi, 25 de tentative pe avanposturi distincte, zero expirări în coadă și zero răspunsuri 409 de anulare. Scorurile au fost 50.393, 204.880 și 79.747 (total 335.020). Au existat patru tăieri SSE în fiecare meci. Toate cele 44 de decizii așteptate per meci au fost procesate. Un DELETE a expirat și p95 de la tick la ultima cerere a depășit 2 secunde în două meciuri, pe durata altui benchmark.
+
+- 20261205-182018-standard-puternic a repetat stresul în izolare pe harta 103. Candidatul s-a calificat cu un avanpost, 9 tentative distincte și 4 deconectări. p95 de la tick la ultima cerere a fost 260 ms, cu un tick ratat. Scorul 16.235 și locul 20 au coincis cu doar 1 contract activat din 13, 12 anulări, 38.553 pierdere estimată și raft gol în 90,7% dintre observații. Ordinea licitațiilor a diferit față de celelalte rulări.
+- 20261205-182353-rapid a confirmat limita efectivă de 2 tick-uri. Candidatul a plecat cu durată cerută 20, a primit limita explicită și a trimis apoi 50 de contracte de câte 2 tick-uri, dintre care 45 activate. Scorul a fost 100.595, locul 1, cu două avanposturi și fără tentative repetate.
+
+| Durată cerută (tick-uri) | Scor median | Minim | Meciuri cu 2 avanposturi |
+|---:|---:|---:|---:|
+| 10 | 1.684.290 | 1.547.865 | 2/2 |
+| 20 | 1.803.217 | 1.721.800 | 2/2 |
+| 35 | 1.203.222 | 1.124.035 | 0/2 |
+| 50 | 1.473.545 | 1.252.284 | 2/2 |
+
+Păstrăm plafonul implicit de 20 și mustMinQuality=0. Fiecare alternativă a pierdut ambele perechi. Două perechi sunt suficiente pentru triere. Efectul duratei asupra economiei din PLAYING trebuie separat de efectul ei asupra evaluării și rezervei din licitație înainte de următorul reglaj. La 50, pierderea mediană estimată din contracte a fost 104.561, față de 44.776 la 20, deși ambele variante au avut câte două avanposturi în fiecare meci. La 35, diferența de portofoliu explică de ce comparația de scor nu izolează politica de contracte. Următoarea ipoteză economică este reducerea costului comenzilor în coadă în condiții de capacitate saturată, unde pierderile și activările pot fi măsurate direct.
+
+Rularea 20261205-182417-rapid-puternic a comparat aceeași versiune p0-release cu stuckQueueTicks=3 și 6 sub capacitate 0,8. Patru meciuri separate, hărțile 103 și 108, 35 de tick-uri la 500 ms, contracte de cel mult 9 tick-uri, fără latență injectată. Toate s-au calificat fără tentative repetate. La 6, minimul a scăzut de la 116.296 la 86.346, iar pierderea mediană estimată din contracte a crescut de la 6.281 la 12.714. Păstrăm valoarea 3.
+
+Verificări locale: go test ./..., go vet ./..., go build ./... și git diff --check au trecut. Race detection a cerut cgo, iar cu CGO_ENABLED=1 compilatorul gcc a lipsit din PATH. Benchmarkurile au folosit serverul local cu amprenta 4d2c87b1f54d și Go 1.27.4. Măsurătorile din meciuri suprapuse includ contendența mașinii.
+
+Fallback local: playbot/bench/baselines/p0-release-90520f2/mybot.exe cu --contract-dur 20, openingShare=0.5 implicit și răbdare dezactivată implicit. Configurează --playing-ticks după valoarea anunțată și --server / --api-key pentru instanța dorită. API-ul de jucător nu publică plafonul contractelor. Botul îl reduce după respingerea explicită a duratei. Cu playing-ticks necunoscut, evaluarea nu presupune un număr de tick-uri, iar tranzacționarea nu poate planifica exact finalul.
+
+## Aprovizionare sub saturație, 5 decembrie 2026
+
+Fallback-ul p0-release-90520f2 a rămas la SHA-256 1fecceac20eb1320d6ed4e38f811aff2a921f934f23126981c1638b981d87851. Setările implicite pentru concurs rămân --contract-dur 20, mustMinQuality=0 și stuckQueueTicks=3. Benchmarkul scurt original a aplicat limita de 9 tick-uri din 45 × 0,2.
+
+Reproducerea 20261205-183539-standard-puternic a folosit exact configurația și rivalii din 20261205-182018-standard-puternic. Cu altă ordine de licitații, botul s-a calificat cu două avanposturi și 68.892 de puncte, față de un avanpost și 16.235 în original. Activările au fost 7/29 și 1/13. Pierderile estimate din anulări au fost apropiate: 38.993 și 38.553, cu 22 și 12 anulări. În original primele opt blocuri de 124–130 unități/tick, fiecare pentru 9 tick-uri, au fost anulate după trei tick-uri. Piața a activat contracte în 44 din 45 de tick-uri. Logul agregat nu arată câtă capacitate disponibilă avea fiecare foraj la selecția fiecărui contract.
+
+În Java, forajul activează integral doar o comandă care încape, în ordinea prețului. Contractele active eliberează capacitatea după procesarea cozii în tick-ul expirării. O ofertă mai mare nu eliberează capacitate. Comanda încă în coadă expiră fără rambursare la EndTick. În Go, planificatorul de referință considera cantitatea din coadă la fel ca livrarea activă și repeta blocuri mari când toate forajele erau pline.
+
+- procurementMode=0 selectează politica P0. Modurile 1 și 2 cumpără în funcție de capacitatea liberă observată, de costul efectiv estimat și de marja la vânzare. Folosesc comenzile proprii observate pentru a limita primele de preț. Un refuz care coincide cu dispariția capacității nu majorează automat prima. Împart cantitatea când un lot nu încape sau există indicii de concurență în coadă. Scurtează contractele după cash și orizontul rămas.
+- Doar modul 2 poate plasa o comandă mică în coadă, la prețul de listă, cu un singur lot incert la un moment dat. Cere o eliberare observată recent sau una estimată dintr-un contract propriu. Bugetul pentru acea comandă este cel mult 10% din sold. O comandă în coadă consumă buget și poate ocupa raft dacă se activează. Prognoza livrărilor certe folosește contractele active.
+- Prima versiune, b9de1521a09f, a fost testată la 500 ms. În 20261205-184123-rapid-puternic, scorele mediane pe 103/108 au fost 132.833 / 159.960 / 164.917 pentru P0 / 1 / 2. Modul 2 a câștigat 2/2 perechi, cu overflow estimat median 337 față de 0 și vârf median de bani în coadă 41.586 față de 25.637. Modul 1 a câștigat o pereche din două.
+- În 20261205-184145-rapid-premium-agresiv, 20 echipe, capacitate 0,8, buget 45.000, 45 tick-uri la 500 ms, hărțile 107/109, cei șapte rivali în Go au avut plafon 12 pentru premium. Scorurile pe hărți au fost 146.750/66.997 (P0), 51.440/133.024 (1), 173.122/113.794 (2). Modul 2 a redus costul estimat pe unitate utilizabilă la 27,43/27,57, de la 29,81/32,11, și rafturile goale la 12,5%/11,36%, de la 32,95%/42,05%. Pierderea mediană din anulări a crescut de la 12.294 la 15.730. Toate variantele s-au calificat fără oferte repetate în ambele screeninguri.
+- Screeningul suprapus a expus scrieri după tick-uri deja depășite, inclusiv anulări ajunse după activare sau expirare. Versiunea deec12d56d09 verifică cel mai nou tick SSE înaintea scrierilor din modurile adaptive. Un request deja transmis poate totuși ajunge după actualizarea stării pe server. Regresia introduce un tick mai nou în flux și verifică zero scrieri bazate pe instantaneul precedent.
+
+### Aprovizionare normală și durată lungă
+
+În 20261205-184809-standard, P0 și ambele moduri v2 au jucat simultan pe hărțile 101 și 102, cu 20 echipe, capacitate implicită, 500 de tick-uri la 500 ms și contracte cerute de 20. Toți s-au calificat cu două avanposturi și fără tentative repetate. Portofoliile au inclus avanposturi diferite, iar cele trei variante s-au concurat direct.
+
+| Variantă | Scor median | Minim | Activări / trimise | Pierdere mediană estimată | Cost estimat / unitate utilizabilă | Raft gol |
+|---|---:|---:|---:|---:|---:|---:|
+| P0 imuabil | 5.315.151 | 5.192.823 | 329 / 348 | 39.777 | 18,72 | 4,26% |
+| V2, mod 1 | 4.635.221 | 4.270.253 | 407 / 604 | 289.342 | 20,74 | 1,80% |
+| V2, mod 2 | 4.840.996 | 3.775.796 | 336 / 496 | 287.478 | 20,81 | 1,15% |
+
+Așteptarea mediană a activărilor a rămas un tick. Numerarul operațional mediu pe meci, agregat prin mediană, a fost 2,330 milioane / 2,071 milioane / 2,073 milioane. Overflow-ul median estimat a fost 2.754 / 3.527 / 3.394, iar p95 median de la tick la ultima cerere 56 / 63 / 78 ms. Mai puține rafturi goale au venit cu mult mai multe anulări și cu avere mediană mai mică. Rezultatul oprește promovarea ambelor moduri ca opțiuni implicite.
+
+### Confirmare la 2 secunde pe tick
+
+20261205-185011-standard-puternic a comparat P0 și V2 modul 2 cu configurația originală pe harta 103. Ambele s-au calificat fără tentative repetate, expirări în coadă sau anulări respinse, cu patru deconectări SSE fiecare. P0 a terminat cu 152.233 puncte, două avanposturi și locul 3. V2 a terminat cu 140.605 puncte, un avanpost și locul 2. Activările au fost 20/38 și 15/23. Pierderile estimate din anulări au fost 41.630 și 12.789. Vârfurile capitalului în coadă au fost 45.630 și 32.535. Costul net, ajustat cu rambursarea terminală, pe unitate utilizabilă estimată a fost 31,20 și 22,24. Rafturile goale au fost 37,50% și 15,91%. Ambele au avut 0 overflow estimat și așteptare mediană de un tick. p95 de la tick la ultima cerere a fost 554 ms și 272 ms. Controlul a rulat parțial în paralel cu benchmarkul lung. Ordinea licitațiilor și portofoliile diferă, deci perechea nu izolează contribuția aprovizionării la scor sau la latență.
+
+Păstrăm p0-release-90520f2 ca variantă de concurs. Modurile adaptive sunt disponibile pentru experimente. Reducerea pierderilor la saturație din perechea la 2 secunde justifică investigarea unei intervenții limitate la calea de comandă atunci când toate forajele sunt pline. Criteriul de promovare este o creștere repetată a averii în saturație, cu calificarea menținută și fără regresie pe piața normală.
+
+## Oferta pentru al doilea avanpost, 5 decembrie 2026
+
+Experimentul opțional secondOpeningShare=0.8 crește ținta ofertei numai cu un avanpost deja confirmat și calitate de cel puțin secondMinQuality. Păstrează plafonul de ofertare, rezerva de aprovizionare, fereastra și politica pentru primul avanpost. Valoarea implicită 0 păstrează politica P0. Testele acoperă oferta pentru primul avanpost, al doilea sub prag, rezerva și plafoanele serverului și rivalului.
+
+În 20261205-191039-standard-puternic cele două configurații au folosit același binar p0-second-bid (SHA-256 prefix 371ea3cc291c), 20 echipe, 40 avanposturi, hărțile 104/107/112, 100 tick-uri la 500 ms, licitații de 2 secunde, buget de 100.000 și plafon de contracte de 20 tick-uri. Fiecare variantă s-a calificat în 3/3 meciuri cu două avanposturi și fără tentative repetate.
+
+| Configurație | Scor median | Minim | Calitate mediană a celui de-al doilea | Cash median după licitații |
+|---|---:|---:|---:|---:|
+| P0, implicit | 528.232 | 424.648 | 1,71 | 57.846 |
+| secondOpeningShare=0.8 | 435.031 | 372.207 | 1,06 | 74.444 |
+
+Varianta experimentală a câștigat două perechi cu diferențe de +3,2% și +2,4%, iar pe harta 112 a pierdut cu 33,9%. În acel meci, înaintea celei de-a doua achiziții, toate cele 18 avanposturi cu calitate de cel puțin 0,9 câștigate de rivali s-au închis la sau peste limita botului raportată la deschidere. Șase au avut limită 0. Al doilea avanpost cumpărat a avut calitate 0,68 și a costat 12.845, după relaxarea pragului în ultima treime. Controlul a câștigat un avanpost de calitate 2,00, la 46.950, într-o altă ordine de licitații.
+
+Ținta de 0,8 rămâne experimentală. Proba nu susține promovarea sau confirmarea la ritmul concursului. Următoarea ipoteză este să măsurăm separat relaxarea pragului pentru al doilea avanpost și valoarea marginală a achiziției după preț și rezerva de aprovizionare. Portofoliul și ordinea diferită a licitațiilor limitează atribuirea diferențelor de avere parametrului.
+
+## Plafonul de profit marginal pentru al doilea avanpost, 5 decembrie 2026
+
+Binarul p0-second-value (SHA-256 prefix 1b749e64854c) include parametrul secondProfitShare, implicit 0. Când există un singur avanpost confirmat și datele permit evaluarea, plafonul experimental este fracția configurată din profitul candidatului net de costul mărfii, minus efectul asupra profitului primului avanpost în zonele comune. Modelul menține concurenții așteptați constanți și presupune conservator că avanpostul candidat ar fi rămas nevândut fără achiziția noastră. Folosește orizontul de joc configurat. Cu date insuficiente se aplică politica P0. Oferta pentru primul avanpost, limitele serverului și rezerva de cash sunt păstrate.
+
+- 20261205-192430-standard-puternic: hărțile 104/107/112, 60 tick-uri la 500 ms, 20 echipe, 40 avanposturi, licitații de 2 secunde, buget 100.000, durată de contract 20. Plafonul de 25% a fost calculat în 62 de runde, toate peste limita P0. Mediana scorului 297.108 vs 265.878 reflectă variația meciurilor, deoarece plafonul nu a redus nicio limită.
+- 20261205-192934-standard-puternic: hărțile 113/114, tick-uri de 2 secunde și aceleași setări economice. Pragul de 15% a fost ales după ce telemetria primei serii a arătat că ar coborî sub limita P0 în 31 din 36 de runde cu limită pozitivă. Pe hărțile noi, a coborât sub limita obișnuită în 34 din 58 de runde cu estimare. Au existat 11 runde în care prețul de închidere s-a situat peste plafonul experimental și cel mult la limita P0 de la deschidere. Asta delimitează oportunități pentru investigație, fără a garanta câștigul la licitație.
+
+| Configurație la 2 secunde | Scor median | Minim | Cash median după licitații | Meciuri cu 2 avanposturi |
+|---|---:|---:|---:|---:|
+| P0, implicit | 320.414 | 261.712 | 59.068 | 2/2 |
+| secondProfitShare=0.15 | 217.274 | 191.005 | 87.356 | 1/2 |
+
+Toate cele 10 participări din cele două serii s-au calificat, fără tentative repetate pe avanpost. Pe 113, al doilea avanpost a avut calitate 2,60 și preț 48.526 la P0, față de 0,91 și 14.520 cu plafonul experimental. Pe 114, P0 a cumpărat două avanposturi, iar candidatul unul. Ordinea aleatorie și portofoliile diferite limitează inferența cauzală. În ambele perechi la 2 secunde, cash-ul economisit a coincis cu avere finală mai mică. Păstrăm secondProfitShare=0 și binarul P0 pentru concurs. Plafonul scalat din profitul estimat în 60 de tick-uri cere măsurare distinctă înainte de extrapolare la meciuri de 500 de tick-uri.
+
 ## Ipoteze de testat
 
 Euristicile și direcția Python/simulator/RL din docs/PLAN_BOT.md și docs/RESEARCH_BOT.md sunt propuneri. Validează beneficiul și costul cu măsurători înainte de schimbarea arhitecturii. Nu presupune că harta Default, bugetul sau durata locală sunt garantate la finală.
